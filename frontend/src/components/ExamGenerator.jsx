@@ -96,7 +96,46 @@ function ExamGenerator() {
     if (!generatedExam || !generatedExam.examContent) return null
 
     try {
-      const questions = JSON.parse(generatedExam.examContent)
+      let questions
+      const examContent = generatedExam.examContent
+      
+      // Check if examContent is already an object/array
+      if (typeof examContent === 'object' && examContent !== null) {
+        questions = Array.isArray(examContent) 
+          ? examContent 
+          : [examContent]
+      } else if (typeof examContent === 'string') {
+        // Clean JSON response (remove markdown code blocks if present)
+        let cleanedJson = examContent.trim()
+        
+        // Remove markdown code blocks
+        if (cleanedJson.startsWith('```json')) {
+          cleanedJson = cleanedJson.substring(7)
+        }
+        if (cleanedJson.startsWith('```')) {
+          cleanedJson = cleanedJson.substring(3)
+        }
+        if (cleanedJson.endsWith('```')) {
+          cleanedJson = cleanedJson.substring(0, cleanedJson.length - 3)
+        }
+        cleanedJson = cleanedJson.trim()
+        
+        // Try to find JSON array in the string if it's wrapped in text
+        const jsonMatch = cleanedJson.match(/\[[\s\S]*\]/)
+        if (jsonMatch) {
+          cleanedJson = jsonMatch[0]
+        }
+        
+        questions = JSON.parse(cleanedJson)
+      } else {
+        throw new Error(`Unexpected examContent type: ${typeof examContent}`)
+      }
+      
+      if (!Array.isArray(questions)) {
+        console.error('Parsed content is not an array:', questions)
+        return <p>Lỗi: Dữ liệu không đúng định dạng</p>
+      }
+      
       return (
         <div className="exam-content">
           <h3>Nội dung đề thi: {generatedExam.examName}</h3>
@@ -129,7 +168,25 @@ function ExamGenerator() {
         </div>
       )
     } catch (error) {
-      return <p>Lỗi khi hiển thị đề thi</p>
+      console.error('Error parsing exam content:', error)
+      console.error('Raw content:', generatedExam.examContent)
+      return (
+        <div>
+          <p style={{ color: 'red' }}>Lỗi khi hiển thị đề thi: {error.message}</p>
+          <details>
+            <summary>Xem nội dung thô</summary>
+            <pre style={{ 
+              background: '#f5f5f5', 
+              padding: '10px', 
+              overflow: 'auto',
+              maxHeight: '400px',
+              fontSize: '12px'
+            }}>
+              {generatedExam.examContent}
+            </pre>
+          </details>
+        </div>
+      )
     }
   }
 

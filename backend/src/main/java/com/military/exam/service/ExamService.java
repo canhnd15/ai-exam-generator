@@ -136,34 +136,31 @@ public class ExamService {
     private String buildPrompt(ExamGenerationRequest request, String context) {
 
         String template = """
-            Bạn với vai trò là giảng viên của một trường quân đội. Nhiệm vụ của bạn là tạo đề thi dựa trên nội dung được cung cấp.
+            You are a military academy instructor. Your task is to create an exam based on the provided content.
             
-            YÊU CẦU QUAN TRỌNG:
-            - TẤT CẢ các câu hỏi PHẢI được tạo dựa trên nội dung tài liệu được cung cấp ở mục NỘI DUNG TÀI LIỆU
-            - KHÔNG được tạo câu hỏi ngoài nội dung tài liệu
-            - Tất cả câu hỏi và đáp án phải bằng tiếng Việt chỉ viết hoa chữ cái đầu câu
+            IMPORTANT REQUIREMENTS:
+            - ALL questions MUST be created based on the document content provided in the DOCUMENT CONTENT section
+            - DO NOT create questions outside the document content
+            - All questions and answers must be in Vietnamese with only the first letter of each sentence capitalized
             
-            THÔNG TIN ĐỀ THI:
-            - Tên đề thi: {examName}
-            - Tổng số câu hỏi: {totalQuestions}
-            - Số câu trắc nghiệm một lựa chọn: {singleChoiceCount}
-            - Số câu trắc nghiệm nhiều lựa chọn: {multipleChoiceCount}
-            - Số câu đúng/sai: {trueFalseCount}
-            - Số câu tự luận: {essayCount}
+            EXAM INFORMATION:
+            - Exam name: {examName}
+            - Total questions: {totalQuestions}
+            - Single choice questions: {singleChoiceCount}
+            - Multiple choice questions: {multipleChoiceCount}
+            - True/False questions: {trueFalseCount}
+            - Essay questions: {essayCount}
             
-            NỘI DUNG TÀI LIỆU:
-            {context}
+            CONSTRAINTS AND OUTPUT FORMAT:
+            Return a JSON array with questions. Each question has the structure:
+            - type: "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", or "ESSAY"
+            - The total count of questions of types SINGLE_CHOICE, MULTIPLE_CHOICE, TRUE_FALSE, or ESSAY must equal the total number of questions
+            - question: Question content (in Vietnamese)
+            - No explanation needed
+            - options: For SINGLE_CHOICE there is only one answer and MULTIPLE_CHOICE has 2 or more answers, answers are an object with keys A, B, C, D, E...
+            - correctAnswer: For SINGLE_CHOICE a string (e.g., "A"), for MULTIPLE_CHOICE an array (e.g., ["A", "B", "C"]), for TRUE_FALSE "TRUE" or "FALSE", for ESSAY this field is not present
             
-            RÀNG BUỘC VÀ ĐỊNH DẠNG KẾT QUẢ:
-            Trả về một mảng JSON với các câu hỏi. Mỗi câu hỏi có cấu trúc:
-            - type: "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", hoặc "ESSAY"
-            - Tổng số câu hỏi các loại SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", hoặc "ESSAY" công lại phải bằng tổng số câu hỏi
-            - question: Nội dung câu hỏi (bằng tiếng Việt)
-            - Không cần giải thích
-            - options: Đối với SINGLE_CHOICE và MULTIPLE_CHOICE, là object với các key A, B, C, D, E...
-            - correctAnswer: Đối với SINGLE_CHOICE là string (ví dụ: "A"), đối với MULTIPLE_CHOICE là mảng (ví dụ: ["A", "B", "C"]), đối với TRUE_FALSE là "TRUE" hoặc "FALSE", đối với ESSAY thì không có trường này
-            
-            ĐỊNH DẠNG:
+            FORMAT:
             [
               {{
                 "type": "SINGLE_CHOICE",
@@ -178,7 +175,10 @@ public class ExamService {
               }}
             ]
             
-            Hãy tạo đề thi theo yêu cầu trên và trả về chỉ JSON theo đúng định dạng
+            DOCUMENT CONTENT:
+            {context}
+            
+            Create the exam according to the requirements above and return only JSON in the correct format above.
             """;
         PromptTemplate promptTemplate = new PromptTemplate(template);
         return promptTemplate.render(
