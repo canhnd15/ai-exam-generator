@@ -6,30 +6,68 @@ function ExamGenerator() {
   const [documents, setDocuments] = useState([])
   const [selectedDocumentId, setSelectedDocumentId] = useState('')
   const [examName, setExamName] = useState('')
-  const [totalQuestions, setTotalQuestions] = useState(10)
-  const [singleChoiceCount, setSingleChoiceCount] = useState(0)
-  const [multipleChoiceCount, setMultipleChoiceCount] = useState(0)
-  const [trueFalseCount, setTrueFalseCount] = useState(0)
-  const [essayCount, setEssayCount] = useState(0)
+  const [totalQuestions, setTotalQuestions] = useState('10')
+  const [singleChoiceCount, setSingleChoiceCount] = useState('0')
+  const [multipleChoiceCount, setMultipleChoiceCount] = useState('0')
+  const [trueFalseCount, setTrueFalseCount] = useState('0')
+  const [essayCount, setEssayCount] = useState('0')
   const [generating, setGenerating] = useState(false)
   const [message, setMessage] = useState({ type: '', text: '' })
   const [generatedExam, setGeneratedExam] = useState(null)
+  const [elapsedTime, setElapsedTime] = useState(0)
+  const [startTime, setStartTime] = useState(null)
+  
+  // Helper function to get numeric value (0 if empty)
+  const getNumericValue = (value) => {
+    const num = parseInt(value) || 0
+    return num < 0 ? 0 : num
+  }
+  
+  // Helper function to handle number input changes
+  const handleNumberChange = (value, setter) => {
+    // Allow empty string or numbers only
+    if (value === '' || /^\d+$/.test(value)) {
+      setter(value)
+    }
+  }
 
   useEffect(() => {
     loadDocuments()
   }, [])
 
   useEffect(() => {
-    const total = singleChoiceCount + multipleChoiceCount + trueFalseCount + essayCount
-    if (total !== totalQuestions && totalQuestions > 0) {
+    const total = getNumericValue(singleChoiceCount) + 
+                  getNumericValue(multipleChoiceCount) + 
+                  getNumericValue(trueFalseCount) + 
+                  getNumericValue(essayCount)
+    const totalQ = getNumericValue(totalQuestions)
+    if (total !== totalQ && totalQ > 0) {
       setMessage({
         type: 'warning',
-        text: `Tổng số câu hỏi từng loại (${total}) không khớp với tổng số câu hỏi (${totalQuestions})`,
+        text: `Tổng số câu hỏi từng loại (${total}) không khớp với tổng số câu hỏi (${totalQ})`,
       })
     } else {
       setMessage({ type: '', text: '' })
     }
   }, [singleChoiceCount, multipleChoiceCount, trueFalseCount, essayCount, totalQuestions])
+
+  // Timer effect
+  useEffect(() => {
+    let interval = null
+    if (generating && startTime) {
+      interval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000)
+        setElapsedTime(elapsed)
+      }, 1000)
+    } else {
+      setElapsedTime(0)
+    }
+    return () => {
+      if (interval) {
+        clearInterval(interval)
+      }
+    }
+  }, [generating, startTime])
 
   const loadDocuments = async () => {
     try {
@@ -45,8 +83,14 @@ function ExamGenerator() {
   }
 
   const handleGenerate = async () => {
-    const total = singleChoiceCount + multipleChoiceCount + trueFalseCount + essayCount
-    if (total !== totalQuestions) {
+    const totalQ = getNumericValue(totalQuestions)
+    const single = getNumericValue(singleChoiceCount)
+    const multiple = getNumericValue(multipleChoiceCount)
+    const trueFalse = getNumericValue(trueFalseCount)
+    const essay = getNumericValue(essayCount)
+    const total = single + multiple + trueFalse + essay
+    
+    if (total !== totalQ) {
       setMessage({
         type: 'error',
         text: 'Tổng số câu hỏi từng loại phải bằng tổng số câu hỏi',
@@ -67,16 +111,18 @@ function ExamGenerator() {
     setGenerating(true)
     setMessage({ type: '', text: '' })
     setGeneratedExam(null)
+    setStartTime(Date.now())
+    setElapsedTime(0)
 
     try {
       const request = {
         documentId: parseInt(selectedDocumentId),
         examName: examName.trim(),
-        totalQuestions,
-        singleChoiceCount,
-        multipleChoiceCount,
-        trueFalseCount,
-        essayCount,
+        totalQuestions: totalQ,
+        singleChoiceCount: single,
+        multipleChoiceCount: multiple,
+        trueFalseCount: trueFalse,
+        essayCount: essay,
       }
 
       const result = await examService.generateExam(request)
@@ -89,7 +135,17 @@ function ExamGenerator() {
       })
     } finally {
       setGenerating(false)
+      setStartTime(null)
     }
+  }
+
+  const formatTime = (seconds) => {
+    const mins = Math.floor(seconds / 60)
+    const secs = seconds % 60
+    if (mins > 0) {
+      return `${mins} phút ${secs} giây`
+    }
+    return `${secs} giây`
   }
 
   const renderExamContent = () => {
@@ -200,6 +256,7 @@ function ExamGenerator() {
             <select
               value={selectedDocumentId}
               onChange={(e) => setSelectedDocumentId(e.target.value)}
+              disabled={generating}
               className="form-control"
             >
               <option value="">-- Chọn tài liệu --</option>
@@ -218,6 +275,7 @@ function ExamGenerator() {
               value={examName}
               onChange={(e) => setExamName(e.target.value)}
               placeholder="Nhập tên đề thi"
+              disabled={generating}
               className="form-control"
             />
           </div>
@@ -225,10 +283,18 @@ function ExamGenerator() {
           <div className="form-group">
             <label>Tổng Số Câu Hỏi *</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={totalQuestions}
-              onChange={(e) => setTotalQuestions(parseInt(e.target.value) || 0)}
-              min="1"
+              onChange={(e) => handleNumberChange(e.target.value, setTotalQuestions)}
+              onBlur={(e) => {
+                if (e.target.value === '') {
+                  setTotalQuestions('10')
+                }
+              }}
+              placeholder="10"
+              disabled={generating}
               className="form-control"
             />
           </div>
@@ -236,10 +302,18 @@ function ExamGenerator() {
           <div className="form-group">
             <label>Trắc Nghiệm Một Lựa Chọn</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={singleChoiceCount}
-              onChange={(e) => setSingleChoiceCount(parseInt(e.target.value) || 0)}
-              min="0"
+              onChange={(e) => handleNumberChange(e.target.value, setSingleChoiceCount)}
+              onBlur={(e) => {
+                if (e.target.value === '') {
+                  setSingleChoiceCount('0')
+                }
+              }}
+              placeholder="0"
+              disabled={generating}
               className="form-control"
             />
           </div>
@@ -247,10 +321,18 @@ function ExamGenerator() {
           <div className="form-group">
             <label>Trắc Nghiệm Nhiều Lựa Chọn</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={multipleChoiceCount}
-              onChange={(e) => setMultipleChoiceCount(parseInt(e.target.value) || 0)}
-              min="0"
+              onChange={(e) => handleNumberChange(e.target.value, setMultipleChoiceCount)}
+              onBlur={(e) => {
+                if (e.target.value === '') {
+                  setMultipleChoiceCount('0')
+                }
+              }}
+              placeholder="0"
+              disabled={generating}
               className="form-control"
             />
           </div>
@@ -258,10 +340,18 @@ function ExamGenerator() {
           <div className="form-group">
             <label>Số Câu Đúng/Sai</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={trueFalseCount}
-              onChange={(e) => setTrueFalseCount(parseInt(e.target.value) || 0)}
-              min="0"
+              onChange={(e) => handleNumberChange(e.target.value, setTrueFalseCount)}
+              onBlur={(e) => {
+                if (e.target.value === '') {
+                  setTrueFalseCount('0')
+                }
+              }}
+              placeholder="0"
+              disabled={generating}
               className="form-control"
             />
           </div>
@@ -269,10 +359,18 @@ function ExamGenerator() {
           <div className="form-group">
             <label>Số Câu Tự Luận</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={essayCount}
-              onChange={(e) => setEssayCount(parseInt(e.target.value) || 0)}
-              min="0"
+              onChange={(e) => handleNumberChange(e.target.value, setEssayCount)}
+              onBlur={(e) => {
+                if (e.target.value === '') {
+                  setEssayCount('0')
+                }
+              }}
+              placeholder="0"
+              disabled={generating}
               className="form-control"
             />
           </div>
@@ -280,6 +378,18 @@ function ExamGenerator() {
 
         {message.text && (
           <div className={`message ${message.type}`}>{message.text}</div>
+        )}
+
+        {generating && (
+          <div className="generating-status">
+            <div className="timer-display">
+              <span className="timer-icon">⏱️</span>
+              <span className="timer-text">
+                Đang tạo đề thi... {formatTime(elapsedTime)}
+              </span>
+            </div>
+            <div className="loading-spinner"></div>
+          </div>
         )}
 
         <button

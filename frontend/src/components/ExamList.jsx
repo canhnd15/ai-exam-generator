@@ -27,26 +27,30 @@ function ExamList() {
 
   const handleDownloadPdf = async (examId, examName) => {
     try {
-      const response = await fetch(`http://localhost:8080/api/exams/${examId}/download`, {
-        method: 'GET',
-      })
+      setMessage({ type: '', text: '' })
+      const blob = await examService.downloadExamPdf(examId)
       
-      if (!response.ok) {
-        throw new Error('Failed to download PDF')
-      }
-      
-      const blob = await response.blob()
+      // Create download link
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
       a.download = `${examName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`
       document.body.appendChild(a)
       a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
+      
+      // Cleanup
+      setTimeout(() => {
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
+      }, 100)
+      
+      setMessage({ type: 'success', text: 'Đã tải PDF thành công!' })
     } catch (error) {
       console.error('Error downloading PDF:', error)
-      setMessage({ type: 'error', text: 'Lỗi khi tải PDF' })
+      const errorMessage = error.response?.data 
+        ? 'Lỗi khi tải PDF: ' + (error.response.data.message || 'Không thể tải file')
+        : 'Lỗi khi tải PDF. Vui lòng thử lại.'
+      setMessage({ type: 'error', text: errorMessage })
     }
   }
 

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import DocumentUpload from './components/DocumentUpload'
 import ExamGenerator from './components/ExamGenerator'
-import ExamList from './components/ExamList'
 import './App.css'
 
 function App() {
@@ -10,7 +9,7 @@ function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Hệ Thống Tạo Đề Thi Quân Sự</h1>
+        <h1>HỆ THỐNG TẠO ĐỀ THI VỚI AI</h1>
         <nav className="nav-tabs">
           <button
             className={activeTab === 'upload' ? 'active' : ''}
@@ -22,13 +21,7 @@ function App() {
             className={activeTab === 'generate' ? 'active' : ''}
             onClick={() => setActiveTab('generate')}
           >
-            Tạo Đề Thi
-          </button>
-          <button
-            className={activeTab === 'list' ? 'active' : ''}
-            onClick={() => setActiveTab('list')}
-          >
-            Danh Sách Đề Thi
+            Tạo Đề Thi Với AI
           </button>
         </nav>
       </header>
@@ -36,7 +29,6 @@ function App() {
       <main className="app-main">
         {activeTab === 'upload' && <DocumentUpload />}
         {activeTab === 'generate' && <ExamGenerator />}
-        {activeTab === 'list' && <ExamList />}
       </main>
     </div>
   )
