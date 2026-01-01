@@ -11,6 +11,7 @@ import com.military.exam.repository.ExamRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -94,6 +96,8 @@ public class ExamService {
                 .call()
                 .content();
         
+        log.debug("AI Response content: {}", aiResponse);
+        
         // Parse JSON response
         List<Question> questions = parseQuestions(aiResponse);
         
@@ -130,58 +134,63 @@ public class ExamService {
     }
     
     private String buildPrompt(ExamGenerationRequest request, String context) {
-        return String.format(
-            "Bạn là một giảng viên quân sự chuyên tạo đề thi. Nhiệm vụ của bạn là tạo một đề thi dựa trên nội dung tài liệu được cung cấp.\n\n" +
-            "YÊU CẦU QUAN TRỌNG:\n" +
-            "- TẤT CẢ các câu hỏi PHẢI được tạo dựa trên nội dung tài liệu được cung cấp bên dưới\n" +
-            "- KHÔNG được tạo câu hỏi ngoài nội dung tài liệu\n" +
-            "- Tất cả câu hỏi và đáp án phải bằng tiếng Việt\n\n" +
-            "THÔNG TIN ĐỀ THI:\n" +
-            "- Tên đề thi: %s\n" +
-            "- Tổng số câu hỏi: %d\n" +
-            "- Số câu trắc nghiệm một lựa chọn: %d\n" +
-            "- Số câu trắc nghiệm nhiều lựa chọn: %d\n" +
-            "- Số câu đúng/sai: %d\n" +
-            "- Số câu tự luận: %d\n\n" +
-            "NỘI DUNG TÀI LIỆU:\n%s\n\n" +
-            "ĐỊNH DẠNG ĐẦU RA:\n" +
-            "Trả về một mảng JSON với các câu hỏi. Mỗi câu hỏi có cấu trúc:\n" +
-            "- type: \"SINGLE_CHOICE\", \"MULTIPLE_CHOICE\", \"TRUE_FALSE\", hoặc \"ESSAY\"\n" +
-            "- question: Nội dung câu hỏi (bằng tiếng Việt, in hoa)\n" +
-            "- options: Đối với SINGLE_CHOICE và MULTIPLE_CHOICE, là object với các key A, B, C, D, E...\n" +
-            "- correctAnswer: Đối với SINGLE_CHOICE là string (ví dụ: \"A\"), đối với MULTIPLE_CHOICE là mảng (ví dụ: [\"A\", \"B\", \"C\"]), đối với TRUE_FALSE là \"TRUE\" hoặc \"FALSE\", đối với ESSAY thì không có trường này\n\n" +
-            "VÍ DỤ ĐỊNH DẠNG:\n" +
-            "[\n" +
-            "  {\n" +
-            "    \"type\": \"SINGLE_CHOICE\",\n" +
-            "    \"question\": \"CÂU HỎI 1?\",\n" +
-            "    \"options\": {\"A\": \"Đáp án A\", \"B\": \"Đáp án B\", \"C\": \"Đáp án C\", \"D\": \"Đáp án D\"},\n" +
-            "    \"correctAnswer\": \"A\"\n" +
-            "  },\n" +
-            "  {\n" +
-            "    \"type\": \"MULTIPLE_CHOICE\",\n" +
-            "    \"question\": \"CÂU HỎI 2?\",\n" +
-            "    \"options\": {\"A\": \"Đáp án A\", \"B\": \"Đáp án B\", \"C\": \"Đáp án C\"},\n" +
-            "    \"correctAnswer\": [\"A\", \"B\"]\n" +
-            "  },\n" +
-            "  {\n" +
-            "    \"type\": \"TRUE_FALSE\",\n" +
-            "    \"question\": \"CÂU HỎI 3?\",\n" +
-            "    \"correctAnswer\": \"TRUE\"\n" +
-            "  },\n" +
-            "  {\n" +
-            "    \"type\": \"ESSAY\",\n" +
-            "    \"question\": \"CÂU HỎI 4?\"\n" +
-            "  }\n" +
-            "]\n\n" +
-            "Hãy tạo đề thi theo yêu cầu trên và trả về chỉ JSON, không có text thêm.",
-            request.getExamName(),
-            request.getTotalQuestions(),
-            request.getSingleChoiceCount(),
-            request.getMultipleChoiceCount(),
-            request.getTrueFalseCount(),
-            request.getEssayCount(),
-            context
+
+        String template = """
+            Bạn với vai trò là giảng viên của một trường quân đội. Nhiệm vụ của bạn là tạo đề thi dựa trên nội dung được cung cấp.
+            
+            YÊU CẦU QUAN TRỌNG:
+            - TẤT CẢ các câu hỏi PHẢI được tạo dựa trên nội dung tài liệu được cung cấp ở mục NỘI DUNG TÀI LIỆU
+            - KHÔNG được tạo câu hỏi ngoài nội dung tài liệu
+            - Tất cả câu hỏi và đáp án phải bằng tiếng Việt chỉ viết hoa chữ cái đầu câu
+            
+            THÔNG TIN ĐỀ THI:
+            - Tên đề thi: {examName}
+            - Tổng số câu hỏi: {totalQuestions}
+            - Số câu trắc nghiệm một lựa chọn: {singleChoiceCount}
+            - Số câu trắc nghiệm nhiều lựa chọn: {multipleChoiceCount}
+            - Số câu đúng/sai: {trueFalseCount}
+            - Số câu tự luận: {essayCount}
+            
+            NỘI DUNG TÀI LIỆU:
+            {context}
+            
+            RÀNG BUỘC VÀ ĐỊNH DẠNG KẾT QUẢ:
+            Trả về một mảng JSON với các câu hỏi. Mỗi câu hỏi có cấu trúc:
+            - type: "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", hoặc "ESSAY"
+            - Tổng số câu hỏi các loại SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", hoặc "ESSAY" công lại phải bằng tổng số câu hỏi
+            - question: Nội dung câu hỏi (bằng tiếng Việt)
+            - Không cần giải thích
+            - options: Đối với SINGLE_CHOICE và MULTIPLE_CHOICE, là object với các key A, B, C, D, E...
+            - correctAnswer: Đối với SINGLE_CHOICE là string (ví dụ: "A"), đối với MULTIPLE_CHOICE là mảng (ví dụ: ["A", "B", "C"]), đối với TRUE_FALSE là "TRUE" hoặc "FALSE", đối với ESSAY thì không có trường này
+            
+            ĐỊNH DẠNG:
+            [
+              {{
+                "type": "SINGLE_CHOICE",
+                "question": "...",
+                "options": {{
+                  "A": "...",
+                  "B": "...",
+                  "C": "...",
+                  "D": "..."
+                }},
+                "correctAnswer": "A"
+              }}
+            ]
+            
+            Hãy tạo đề thi theo yêu cầu trên và trả về chỉ JSON theo đúng định dạng
+            """;
+        PromptTemplate promptTemplate = new PromptTemplate(template);
+        return promptTemplate.render(
+            Map.of(
+                "examName", request.getExamName(),
+                "totalQuestions", request.getTotalQuestions(),
+                "singleChoiceCount", request.getSingleChoiceCount(),
+                "multipleChoiceCount", request.getMultipleChoiceCount(),
+                "trueFalseCount", request.getTrueFalseCount(),
+                "essayCount", request.getEssayCount(),
+                "context", context
+            )
         );
     }
     
