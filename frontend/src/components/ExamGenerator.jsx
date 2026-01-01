@@ -234,7 +234,7 @@ function ExamGenerator() {
           </div>
 
           <div className="form-group">
-            <label>Số Câu Trắc Nghiệm Một Lựa Chọn</label>
+            <label>Trắc Nghiệm Một Lựa Chọn</label>
             <input
               type="number"
               value={singleChoiceCount}
@@ -245,7 +245,7 @@ function ExamGenerator() {
           </div>
 
           <div className="form-group">
-            <label>Số Câu Trắc Nghiệm Nhiều Lựa Chọn</label>
+            <label>Trắc Nghiệm Nhiều Lựa Chọn</label>
             <input
               type="number"
               value={multipleChoiceCount}
