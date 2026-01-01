@@ -2,6 +2,11 @@ server:
   port: 8080
 
 spring:
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
   datasource:
     url: jdbc:postgresql://localhost:5432/military_exam_db
     username: military_user
@@ -38,7 +43,7 @@ spring:
       pgvector:
         index-type: HNSW
         distance-type: COSINE_DISTANCE
-        dimensions: 1536
+        dimensions: 768
         initialize-schema: true
 
 app:
