@@ -16,6 +16,7 @@ function ExamGenerator() {
   const [generatedExam, setGeneratedExam] = useState(null)
   const [elapsedTime, setElapsedTime] = useState(0)
   const [startTime, setStartTime] = useState(null)
+  const [totalGenerationTime, setTotalGenerationTime] = useState(null)
   
   // Helper function to get numeric value (0 if empty)
   const getNumericValue = (value) => {
@@ -111,8 +112,12 @@ function ExamGenerator() {
     setGenerating(true)
     setMessage({ type: '', text: '' })
     setGeneratedExam(null)
-    setStartTime(Date.now())
     setElapsedTime(0)
+    setTotalGenerationTime(null)
+    
+    // Capture start time in local variable to avoid closure issues
+    const generationStartTime = Date.now()
+    setStartTime(generationStartTime)
 
     try {
       const request = {
@@ -126,6 +131,9 @@ function ExamGenerator() {
       }
 
       const result = await examService.generateExam(request)
+      // Calculate final generation time using captured start time
+      const finalTime = Math.floor((Date.now() - generationStartTime) / 1000)
+      setTotalGenerationTime(finalTime)
       setGeneratedExam(result)
       setMessage({ type: 'success', text: 'Tạo đề thi thành công!' })
     } catch (error) {
@@ -133,9 +141,11 @@ function ExamGenerator() {
         type: 'error',
         text: error.response?.data || 'Lỗi khi tạo đề thi',
       })
+      setTotalGenerationTime(null)
     } finally {
       setGenerating(false)
       setStartTime(null)
+      setElapsedTime(0)
     }
   }
 
@@ -404,6 +414,13 @@ function ExamGenerator() {
       {generatedExam && (
         <div className="result-section">
           <h2>Đề Thi Đã Tạo</h2>
+          {totalGenerationTime !== null && (
+            <div className="generation-time-info">
+              <span className="time-icon">⏱️</span>
+              <span className="time-label">Thời gian tạo đề thi:</span>
+              <span className="time-value">{formatTime(totalGenerationTime)}</span>
+            </div>
+          )}
           {renderExamContent()}
         </div>
       )}

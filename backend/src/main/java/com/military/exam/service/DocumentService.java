@@ -2,12 +2,12 @@ package com.military.exam.service;
 
 import com.military.exam.entity.DocumentEntity;
 import com.military.exam.repository.DocumentRepository;
+import com.military.exam.util.OverlappingTokenTextSplitter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
-import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +35,9 @@ public class DocumentService {
     
     @Value("${app.chunk.size}")
     private int chunkSize;
+    
+    @Value("${app.chunk.overlap}")
+    private int chunkOverlap;
     
     public DocumentEntity uploadAndProcessDocument(MultipartFile file) throws IOException {
         // Create upload directory if it doesn't exist
@@ -64,10 +67,12 @@ public class DocumentService {
         // Read document using Spring AI document readers
         List<Document> aiDocuments = readDocument(filePath.toFile(), fileExtension);
         
-        TokenTextSplitter textSplitter = TokenTextSplitter.builder()
-                .withChunkSize(chunkSize)
-                .withMinChunkSizeChars(Math.max(100, chunkSize / 4))
-                .build();
+        // Use custom splitter with overlap support
+        OverlappingTokenTextSplitter textSplitter = new OverlappingTokenTextSplitter(
+                chunkSize,
+                Math.max(100, chunkSize / 4),
+                chunkOverlap
+        );
         List<Document> chunks = textSplitter.apply(aiDocuments);
         
         String documentIdStr = document.getId().toString();
