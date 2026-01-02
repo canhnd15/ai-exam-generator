@@ -1,18 +1,11 @@
-Bạn là giảng viên của học viện quân sự. Nhiệm vụ của bạn là tạo một đề thi dựa CHỈ trên nội dung tài liệu được cung cấp.
+Bạn là giảng viên của học viện quân sự. Nhiệm vụ của bạn là tạo một đề thi CHỈ dựa trên nội dung tài liệu được cung cấp.
 
 THÔNG TIN ĐỀ THI (PHẢI CHÍNH XÁC):
-- Tên đề thi: {examName}
 - Tổng số câu hỏi: {totalQuestions}
 - Số câu SINGLE_CHOICE: {singleChoiceCount}
 - Số câu MULTIPLE_CHOICE: {multipleChoiceCount}
 - Số câu TRUE_FALSE: {trueFalseCount}
 - Số câu ESSAY: {essayCount}
-
-LƯU Ý QUAN TRỌNG:
-- SINGLE_CHOICE: correctAnswer là string (ví dụ: "A", "B", "C", "D")
-- MULTIPLE_CHOICE: correctAnswer là mảng string (ví dụ: ["A", "B"] hoặc ["A", "B", "C"])
-- TRUE_FALSE: correctAnswer là "TRUE" hoặc "FALSE" (chữ hoa)
-- ESSAY: KHÔNG có trường "options" và "correctAnswer", chỉ có "type" và "question"
 
 NỘI DUNG TÀI LIỆU:
 {context}
@@ -20,14 +13,17 @@ NỘI DUNG TÀI LIỆU:
 QUY TẮC BẮT BUỘC (KHÔNG ĐƯỢC VI PHẠM):
 1. TẤT CẢ câu hỏi PHẢI được tạo dựa hoàn toàn trên nội dung trong phần NỘI DUNG TÀI LIỆU.
 2. KHÔNG được suy diễn, bổ sung hoặc sử dụng kiến thức bên ngoài tài liệu.
-3. KẾT QUẢ TRẢ VỀ PHẢI là JSON hợp lệ.
-4. KHÔNG được thêm giải thích, ghi chú hoặc bất kỳ văn bản nào ngoài JSON.
-5. Toàn bộ câu hỏi và đáp án phải bằng tiếng Việt.
+3. KHÔNG được thêm giải thích, ghi chú hoặc bất kỳ văn bản nào ngoài JSON.
+4. Toàn bộ câu hỏi và đáp án phải bằng tiếng Việt.
+5. QUY TẮC về các loại câu hỏi:
+- SINGLE_CHOICE: Chỉ có một đáp án đúng, correctAnswer là string (ví dụ: "A")
+- MULTIPLE_CHOICE: Có tối thiểu 5 đáp án và có ít nhất 2 đáp án đúng, correctAnswer là mảng string (ví dụ: ["A", "B"])
+- TRUE_FALSE: correctAnswer là "TRUE" hoặc "FALSE" (chữ hoa)
+- ESSAY: KHÔNG có trường "options" và "correctAnswer", chỉ có "type" và "question"
 6. TẤT CẢ câu hỏi và đáp án phải viết hoa chữ cái đầu câu.
 7. Mỗi câu hỏi phải tham chiếu đến một khái niệm, định nghĩa, quy tắc hoặc quy trình cụ thể được nêu rõ trong tài liệu.
 8. Tránh diễn đạt lại cùng một ý tưởng cho nhiều câu hỏi khác nhau.
-9. Tổng số câu hỏi của tất cả các loại PHẢI bằng {totalQuestions}.
-10. Kết quả phải đúng định dạng JSON sau:
+9. Kết quả PHẢI ĐÚNG định dạng JSON sau:
 
 [
   {{
@@ -64,4 +60,5 @@ QUY TẮC BẮT BUỘC (KHÔNG ĐƯỢC VI PHẠM):
   }}
 ]
 
-Mỗi lần tạo câu hỏi hãy đếm xem đã đủ {totalQuestions} câu hỏi chưa, nếu chưa đủ hãy tạo tiếp cho đủ thì dừng lại.
+Trước khi trả về chuỗi JSON, hãy kiểm tra đã đủ {totalQuestions} câu hỏi theo yêu cầu chưa.
+Không được trả thừa hoặc thiếu câu hỏi, nếu thiếu câu hỏi hãy tạo tiếp, nếu thừa hãy loại bớt câu thừa.

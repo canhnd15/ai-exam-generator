@@ -127,13 +127,11 @@ public class ExamService {
             );
         }
         
-        // Get document
         DocumentEntity document = documentRepository.findById(request.getDocumentId())
                 .orElseThrow(() -> new RuntimeException("Document not found with id: " + request.getDocumentId()));
         
-        // Retrieve relevant chunks from vector store - search with document context
-        String searchQuery = "Nội dung tài liệu " + document.getOriginalFileName();
-        List<org.springframework.ai.document.Document> relevantDocs = vectorStore.similaritySearch(
+        String searchQuery = "tài liệu " + document.getOriginalFileName();
+        List<Document> relevantDocs = vectorStore.similaritySearch(
             SearchRequest.builder()
                 .query(searchQuery)
                 .topK(20)
@@ -141,13 +139,11 @@ public class ExamService {
                 .build()
         );
         
-        // Filter by document ID
         String documentIdStr = document.getId().toString();
-        List<org.springframework.ai.document.Document> documentChunks = relevantDocs.stream()
+        List<Document> documentChunks = relevantDocs.stream()
                 .filter(doc -> documentIdStr.equals(doc.getMetadata().get("documentId")))
                 .collect(Collectors.toList());
         
-        // If no chunks found, try to get more results
         if (documentChunks.isEmpty()) {
             relevantDocs = vectorStore.similaritySearch(
                 SearchRequest.builder()
@@ -161,15 +157,12 @@ public class ExamService {
                     .toList();
         }
         
-        // Combine chunks into context
         String context = documentChunks.stream()
                 .map(Document::getText)
                 .collect(Collectors.joining("\n\n"));
         
-        // Build prompt
         String prompt = buildPrompt(request, context);
         
-        // Generate exam using AI
         String aiResponse = chatClient.prompt()
                 .user(prompt)
                 .call()
@@ -177,10 +170,8 @@ public class ExamService {
         
         log.debug("AI Response content: {}", aiResponse);
         
-        // Parse JSON response
         List<Question> questions = parseQuestions(aiResponse);
         
-        // Count questions by type
         long singleChoiceCount = questions.stream().filter(q -> "SINGLE_CHOICE".equals(q.getType())).count();
         long multipleChoiceCount = questions.stream().filter(q -> "MULTIPLE_CHOICE".equals(q.getType())).count();
         long trueFalseCount = questions.stream().filter(q -> "TRUE_FALSE".equals(q.getType())).count();
@@ -192,10 +183,6 @@ public class ExamService {
                 request.getTrueFalseCount(), request.getEssayCount(),
                 questions.size(), singleChoiceCount, multipleChoiceCount, trueFalseCount, essayCount);
         
-        // Adjust questions to match requested counts
-        // questions = adjustQuestionCounts(questions, request, context, document);
-        
-        // Final validation
         long finalSingleChoiceCount = questions.stream().filter(q -> "SINGLE_CHOICE".equals(q.getType())).count();
         long finalMultipleChoiceCount = questions.stream().filter(q -> "MULTIPLE_CHOICE".equals(q.getType())).count();
         long finalTrueFalseCount = questions.stream().filter(q -> "TRUE_FALSE".equals(q.getType())).count();
@@ -213,7 +200,6 @@ public class ExamService {
                     questions.size(), finalSingleChoiceCount, finalMultipleChoiceCount, finalTrueFalseCount, finalEssayCount);
         }
         
-        // Convert questions back to JSON for storage
         String finalExamContent;
         try {
             finalExamContent = objectMapper.writeValueAsString(questions);

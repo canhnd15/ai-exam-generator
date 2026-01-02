@@ -36,9 +36,6 @@ public class DocumentService {
     @Value("${app.chunk.size}")
     private int chunkSize;
     
-    @Value("${app.chunk.overlap}")
-    private int chunkOverlap;
-    
     public DocumentEntity uploadAndProcessDocument(MultipartFile file) throws IOException {
         // Create upload directory if it doesn't exist
         Path uploadPath = Paths.get(uploadDir);
@@ -67,16 +64,12 @@ public class DocumentService {
         // Read document using Spring AI document readers
         List<Document> aiDocuments = readDocument(filePath.toFile(), fileExtension);
         
-        // Chunk documents using TokenTextSplitter builder
-        // Note: Spring AI 1.1.2 TokenTextSplitter doesn't support overlap parameter
         TokenTextSplitter textSplitter = TokenTextSplitter.builder()
                 .withChunkSize(chunkSize)
-                .withMinChunkSizeChars(Math.max(100, chunkSize / 4)) // Minimum chunk size
+                .withMinChunkSizeChars(Math.max(100, chunkSize / 4))
                 .build();
-        // Apply splitter to all documents at once (apply expects List<Document>)
         List<Document> chunks = textSplitter.apply(aiDocuments);
         
-        // Add metadata to chunks with document ID
         String documentIdStr = document.getId().toString();
         for (Document chunk : chunks) {
             chunk.getMetadata().put("documentId", documentIdStr);

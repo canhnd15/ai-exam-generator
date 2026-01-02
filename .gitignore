@@ -8,6 +8,9 @@ backend/uploads/
 *.ear
 *.log
 
+# Uploads (root level)
+uploads/
+
 # Frontend
 frontend/node_modules/
 frontend/dist/

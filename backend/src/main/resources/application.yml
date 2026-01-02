@@ -52,7 +52,7 @@ app:
   upload:
     dir: uploads
   chunk:
-    size: 1000
+    size: 512
     overlap: 200
   prompt:
     template-path: prompts/exam-generation-prompt.txt
