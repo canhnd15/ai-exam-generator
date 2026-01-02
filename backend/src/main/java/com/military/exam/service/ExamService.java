@@ -180,6 +180,68 @@ public class ExamService {
     }
     
     /**
+     * Save exam with pre-generated questions (without regenerating)
+     */
+    @Transactional
+    public Exam saveExamWithQuestions(ExamGenerationRequest request, List<Question> questions) {
+        // Convert to JSON
+        String finalExamContent;
+        try {
+            finalExamContent = objectMapper.writeValueAsString(questions);
+        } catch (JsonProcessingException e) {
+            log.error("Failed to convert questions to JSON", e);
+            throw new RuntimeException("Failed to serialize questions to JSON", e);
+        }
+        
+        // Get document
+        DocumentEntity document = documentRepository.findById(request.getDocumentId())
+                .orElseThrow(() -> new RuntimeException("Document not found with id: " + request.getDocumentId()));
+        
+        // Save exam
+        Exam exam = new Exam();
+        exam.setExamName(request.getExamName());
+        exam.setDocument(document);
+        exam.setTotalQuestions(request.getTotalQuestions());
+        exam.setSingleChoiceCount(request.getSingleChoiceCount());
+        exam.setMultipleChoiceCount(request.getMultipleChoiceCount());
+        exam.setTrueFalseCount(request.getTrueFalseCount());
+        exam.setEssayCount(request.getEssayCount());
+        exam.setExamContent(finalExamContent);
+        
+        return examRepository.save(exam);
+    }
+    
+    /**
+     * Generate questions for a single question type
+     * Used for progressive rendering - frontend calls this for each type sequentially
+     */
+    public List<Question> generateQuestionsForType(
+            Long documentId,
+            String examName,
+            String questionType,
+            int count,
+            List<Question> existingQuestions) {
+        
+        // Get document
+        DocumentEntity document = documentRepository.findById(documentId)
+                .orElseThrow(() -> new RuntimeException("Document not found with id: " + documentId));
+        
+        // Retrieve document chunks
+        String context = retrieveDocumentContext(document);
+        
+        // Generate questions for the specified type
+        List<Question> questions = generateQuestionsOfType(
+            questionType,
+            count,
+            examName,
+            context,
+            existingQuestions != null ? existingQuestions : new ArrayList<>()
+        );
+        
+        return questions;
+    }
+    
+    /**
      * Hybrid approach: Generate questions by type separately
      * This ensures exact counts and better control
      */

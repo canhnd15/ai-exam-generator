@@ -1,6 +1,9 @@
 package com.military.exam.controller;
 
 import com.military.exam.dto.ExamGenerationRequest;
+import com.military.exam.dto.Question;
+import com.military.exam.dto.QuestionTypeGenerationRequest;
+import com.military.exam.dto.SaveExamRequest;
 import com.military.exam.entity.Exam;
 import com.military.exam.service.ExamService;
 import com.military.exam.service.PdfService;
@@ -35,6 +38,36 @@ public class ExamController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error generating exam: " + e.getMessage());
+        }
+    }
+    
+    @PostMapping("/generate-question-type")
+    public ResponseEntity<?> generateQuestionType(@Valid @RequestBody QuestionTypeGenerationRequest request) {
+        try {
+            List<Question> questions = examService.generateQuestionsForType(
+                request.getDocumentId(),
+                request.getExamName(),
+                request.getQuestionType(),
+                request.getCount(),
+                request.getExistingQuestions() != null ? request.getExistingQuestions() : new java.util.ArrayList<>()
+            );
+            return ResponseEntity.ok(questions);
+        } catch (Exception e) {
+            log.error("Error generating questions for type: {}", request.getQuestionType(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error generating questions: " + e.getMessage());
+        }
+    }
+    
+    @PostMapping("/save-exam")
+    public ResponseEntity<?> saveExam(@Valid @RequestBody SaveExamRequest saveRequest) {
+        try {
+            Exam exam = examService.saveExamWithQuestions(saveRequest.getExamRequest(), saveRequest.getQuestions());
+            return ResponseEntity.status(HttpStatus.CREATED).body(exam);
+        } catch (Exception e) {
+            log.error("Error saving exam", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error saving exam: " + e.getMessage());
         }
     }
     

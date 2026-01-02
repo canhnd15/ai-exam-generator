@@ -17,6 +17,13 @@ function ExamGenerator() {
   const [elapsedTime, setElapsedTime] = useState(0)
   const [startTime, setStartTime] = useState(null)
   const [totalGenerationTime, setTotalGenerationTime] = useState(null)
+  const [questionsByType, setQuestionsByType] = useState({
+    SINGLE_CHOICE: [],
+    MULTIPLE_CHOICE: [],
+    TRUE_FALSE: [],
+    ESSAY: []
+  })
+  const [completedTypes, setCompletedTypes] = useState(new Set())
   
   // Helper function to get numeric value (0 if empty)
   const getNumericValue = (value) => {
@@ -114,15 +121,78 @@ function ExamGenerator() {
     setGeneratedExam(null)
     setElapsedTime(0)
     setTotalGenerationTime(null)
+    setQuestionsByType({
+      SINGLE_CHOICE: [],
+      MULTIPLE_CHOICE: [],
+      TRUE_FALSE: [],
+      ESSAY: []
+    })
+    setCompletedTypes(new Set())
     
     // Capture start time in local variable to avoid closure issues
     const generationStartTime = Date.now()
     setStartTime(generationStartTime)
 
     try {
+      const docId = parseInt(selectedDocumentId)
+      const examNameValue = examName.trim()
+      const allQuestions = []
+      
+      const typeLabels = {
+        SINGLE_CHOICE: 'câu hỏi 1 đáp án',
+        MULTIPLE_CHOICE: 'câu hỏi nhiều đáp án',
+        TRUE_FALSE: 'câu hỏi đúng/sai',
+        ESSAY: 'câu hỏi tự luận'
+      }
+
+      // Generate single choice questions
+      if (single > 0) {
+        const singleQuestions = await examService.generateQuestionType(
+          docId, examNameValue, 'SINGLE_CHOICE', single, allQuestions
+        )
+        allQuestions.push(...singleQuestions)
+        setQuestionsByType(prev => ({ ...prev, SINGLE_CHOICE: singleQuestions }))
+        setCompletedTypes(prev => new Set([...prev, 'SINGLE_CHOICE']))
+        setMessage({ type: 'success', text: `${single} ${typeLabels.SINGLE_CHOICE} đã tạo xong` })
+      }
+
+      // Generate multiple choice questions
+      if (multiple > 0) {
+        const multipleQuestions = await examService.generateQuestionType(
+          docId, examNameValue, 'MULTIPLE_CHOICE', multiple, allQuestions
+        )
+        allQuestions.push(...multipleQuestions)
+        setQuestionsByType(prev => ({ ...prev, MULTIPLE_CHOICE: multipleQuestions }))
+        setCompletedTypes(prev => new Set([...prev, 'MULTIPLE_CHOICE']))
+        setMessage({ type: 'success', text: `${multiple} ${typeLabels.MULTIPLE_CHOICE} đã tạo xong` })
+      }
+
+      // Generate true/false questions
+      if (trueFalse > 0) {
+        const trueFalseQuestions = await examService.generateQuestionType(
+          docId, examNameValue, 'TRUE_FALSE', trueFalse, allQuestions
+        )
+        allQuestions.push(...trueFalseQuestions)
+        setQuestionsByType(prev => ({ ...prev, TRUE_FALSE: trueFalseQuestions }))
+        setCompletedTypes(prev => new Set([...prev, 'TRUE_FALSE']))
+        setMessage({ type: 'success', text: `${trueFalse} ${typeLabels.TRUE_FALSE} đã tạo xong` })
+      }
+
+      // Generate essay questions
+      if (essay > 0) {
+        const essayQuestions = await examService.generateQuestionType(
+          docId, examNameValue, 'ESSAY', essay, allQuestions
+        )
+        allQuestions.push(...essayQuestions)
+        setQuestionsByType(prev => ({ ...prev, ESSAY: essayQuestions }))
+        setCompletedTypes(prev => new Set([...prev, 'ESSAY']))
+        setMessage({ type: 'success', text: `${essay} ${typeLabels.ESSAY} đã tạo xong` })
+      }
+
+      // Now save the complete exam with the generated questions
       const request = {
-        documentId: parseInt(selectedDocumentId),
-        examName: examName.trim(),
+        documentId: docId,
+        examName: examNameValue,
         totalQuestions: totalQ,
         singleChoiceCount: single,
         multipleChoiceCount: multiple,
@@ -130,7 +200,7 @@ function ExamGenerator() {
         essayCount: essay,
       }
 
-      const result = await examService.generateExam(request)
+      const result = await examService.saveExam(request, allQuestions)
       // Calculate final generation time using captured start time
       const finalTime = Math.floor((Date.now() - generationStartTime) / 1000)
       setTotalGenerationTime(finalTime)
@@ -158,7 +228,121 @@ function ExamGenerator() {
     return `${secs} giây`
   }
 
+  const renderQuestion = (q, index) => (
+    <div key={index} className="question-card">
+      <div className="question-header">
+        <span className="question-number">Câu {index + 1}</span>
+        <span className="question-type">{q.type}</span>
+      </div>
+      <p className="question-text">{q.question}</p>
+      {q.options && (
+        <div className="options">
+          {Object.entries(q.options).map(([key, value]) => (
+            <div key={key} className="option">
+              <strong>{key}:</strong> {value}
+            </div>
+          ))}
+        </div>
+      )}
+      {q.correctAnswer && (
+        <div className="correct-answer">
+          <strong>Đáp án đúng:</strong>{' '}
+          {Array.isArray(q.correctAnswer)
+            ? q.correctAnswer.join(', ')
+            : q.correctAnswer}
+        </div>
+      )}
+    </div>
+  )
+
   const renderExamContent = () => {
+    // If we have questions by type (progressive rendering), use those
+    const hasProgressiveQuestions = Object.values(questionsByType).some(q => q.length > 0)
+    
+    if (hasProgressiveQuestions) {
+      const allQuestions = [
+        ...questionsByType.SINGLE_CHOICE,
+        ...questionsByType.MULTIPLE_CHOICE,
+        ...questionsByType.TRUE_FALSE,
+        ...questionsByType.ESSAY
+      ]
+      
+      let questionIndex = 0
+      const typeLabels = {
+        SINGLE_CHOICE: 'câu hỏi 1 đáp án',
+        MULTIPLE_CHOICE: 'câu hỏi nhiều đáp án',
+        TRUE_FALSE: 'câu hỏi đúng/sai',
+        ESSAY: 'câu hỏi tự luận'
+      }
+      
+      return (
+        <div className="exam-content">
+          <h3>Nội dung đề thi: {generatedExam?.examName || examName || 'Đang tạo...'}</h3>
+          
+          {/* Single Choice Questions */}
+          {questionsByType.SINGLE_CHOICE.length > 0 && (
+            <div className="question-type-section">
+              {/*{completedTypes.has('SINGLE_CHOICE') && (*/}
+              {/*  <div className="type-completion-message">*/}
+              {/*    ✓ {questionsByType.SINGLE_CHOICE.length} {typeLabels.SINGLE_CHOICE} đã tạo xong*/}
+              {/*  </div>*/}
+              {/*)}*/}
+              {questionsByType.SINGLE_CHOICE.map((q) => {
+                const globalIndex = questionIndex++
+                return renderQuestion(q, globalIndex)
+              })}
+            </div>
+          )}
+          
+          {/* Multiple Choice Questions */}
+          {questionsByType.MULTIPLE_CHOICE.length > 0 && (
+            <div className="question-type-section">
+              {/*{completedTypes.has('MULTIPLE_CHOICE') && (*/}
+              {/*  <div className="type-completion-message">*/}
+              {/*    ✓ {questionsByType.MULTIPLE_CHOICE.length} {typeLabels.MULTIPLE_CHOICE} đã tạo xong*/}
+              {/*  </div>*/}
+              {/*)}*/}
+              {questionsByType.MULTIPLE_CHOICE.map((q) => {
+                const globalIndex = questionIndex++
+                return renderQuestion(q, globalIndex)
+              })}
+            </div>
+          )}
+          
+          {/* True/False Questions */}
+          {questionsByType.TRUE_FALSE.length > 0 && (
+            <div className="question-type-section">
+              {/*{completedTypes.has('TRUE_FALSE') && (*/}
+              {/*  <div className="type-completion-message">*/}
+              {/*    ✓ {questionsByType.TRUE_FALSE.length} {typeLabels.TRUE_FALSE} đã tạo xong*/}
+              {/*  </div>*/}
+              {/*)}*/}
+              {questionsByType.TRUE_FALSE.map((q) => {
+                const globalIndex = questionIndex++
+                return renderQuestion(q, globalIndex)
+              })}
+            </div>
+          )}
+          
+          {/* Essay Questions */}
+          {questionsByType.ESSAY.length > 0 && (
+            <div className="question-type-section">
+              {/*{completedTypes.has('ESSAY') && (*/}
+              {/*  <div className="type-completion-message">*/}
+              {/*    ✓ {questionsByType.ESSAY.length} {typeLabels.ESSAY} đã tạo xong*/}
+              {/*  </div>*/}
+              {/*)}*/}
+              {questionsByType.ESSAY.map((q) => {
+                const globalIndex = questionIndex++
+                return renderQuestion(q, globalIndex)
+              })}
+            </div>
+          )}
+        </div>
+      )
+    }
+    
+    // Fallback to original rendering if exam is complete
     if (!generatedExam || !generatedExam.examContent) return null
 
     try {
@@ -205,32 +389,7 @@ function ExamGenerator() {
       return (
         <div className="exam-content">
           <h3>Nội dung đề thi: {generatedExam.examName}</h3>
-          {questions.map((q, index) => (
-            <div key={index} className="question-card">
-              <div className="question-header">
-                <span className="question-number">Câu {index + 1}</span>
-                <span className="question-type">{q.type}</span>
-              </div>
-              <p className="question-text">{q.question}</p>
-              {q.options && (
-                <div className="options">
-                  {Object.entries(q.options).map(([key, value]) => (
-                    <div key={key} className="option">
-                      <strong>{key}:</strong> {value}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {q.correctAnswer && (
-                <div className="correct-answer">
-                  <strong>Đáp án đúng:</strong>{' '}
-                  {Array.isArray(q.correctAnswer)
-                    ? q.correctAnswer.join(', ')
-                    : q.correctAnswer}
-                </div>
-              )}
-            </div>
-          ))}
+          {questions.map((q, index) => renderQuestion(q, index))}
         </div>
       )
     } catch (error) {
@@ -411,7 +570,7 @@ function ExamGenerator() {
         </button>
       </div>
 
-      {generatedExam && (
+      {(generatedExam || Object.values(questionsByType).some(q => q.length > 0)) && (
         <div className="result-section">
           <h2>Đề Thi Đã Tạo</h2>
           {totalGenerationTime !== null && (

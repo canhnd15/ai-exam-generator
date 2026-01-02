@@ -38,6 +38,25 @@ export const examService = {
     return response.data
   },
 
+  generateQuestionType: async (documentId, examName, questionType, count, existingQuestions = []) => {
+    const response = await api.post('/exams/generate-question-type', {
+      documentId,
+      examName,
+      questionType,
+      count,
+      existingQuestions
+    })
+    return response.data
+  },
+
+  saveExam: async (request, questions) => {
+    const response = await api.post('/exams/save-exam', {
+      examRequest: request,
+      questions: questions
+    })
+    return response.data
+  },
+
   getAllExams: async () => {
     const response = await api.get('/exams')
     return response.data
