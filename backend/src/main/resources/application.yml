@@ -56,4 +56,5 @@ app:
     overlap: 200
   prompt:
     template-path: prompts/exam-generation-prompt.txt
+    template-by-type-path: prompts/exam-generation-prompt-by-type.txt
 

@@ -44,7 +44,11 @@ public class ExamService {
     @Value("${app.prompt.template-path:prompts/exam-generation-prompt.txt}")
     private String promptTemplatePath;
     
+    @Value("${app.prompt.template-by-type-path:prompts/exam-generation-prompt-by-type.txt}")
+    private String promptTemplateByTypePath;
+    
     private String promptTemplate;
+    private String promptTemplateByType;
     
     @PostConstruct
     public void init() {
@@ -58,6 +62,18 @@ public class ExamService {
         } catch (Exception e) {
             log.error("Failed to load prompt template from: {}, using default", promptTemplatePath, e);
             promptTemplate = getDefaultPromptTemplate();
+        }
+        
+        try {
+            ClassPathResource resource = new ClassPathResource(promptTemplateByTypePath);
+            promptTemplateByType = StreamUtils.copyToString(
+                resource.getInputStream(),
+                StandardCharsets.UTF_8
+            );
+            log.info("Loaded type-specific prompt template from: {} ({} bytes)", promptTemplateByTypePath, promptTemplateByType.length());
+        } catch (Exception e) {
+            log.error("Failed to load type-specific prompt template from: {}, using default", promptTemplateByTypePath, e);
+            promptTemplateByType = getDefaultPromptTemplateByType();
         }
     }
     
@@ -127,82 +143,23 @@ public class ExamService {
             );
         }
         
+        // Get document
         DocumentEntity document = documentRepository.findById(request.getDocumentId())
                 .orElseThrow(() -> new RuntimeException("Document not found with id: " + request.getDocumentId()));
         
-        String searchQuery = "tài liệu " + document.getOriginalFileName();
-        List<Document> relevantDocs = vectorStore.similaritySearch(
-            SearchRequest.builder()
-                .query(searchQuery)
-                .topK(20)
-                .similarityThreshold(0.5)
-                .build()
-        );
+        // Retrieve document chunks
+        String context = retrieveDocumentContext(document);
         
-        String documentIdStr = document.getId().toString();
-        List<Document> documentChunks = relevantDocs.stream()
-                .filter(doc -> documentIdStr.equals(doc.getMetadata().get("documentId")))
-                .collect(Collectors.toList());
+        // Generate questions using hybrid approach (by type)
+        List<Question> allQuestions = generateExamByType(request, context);
         
-        if (documentChunks.isEmpty()) {
-            relevantDocs = vectorStore.similaritySearch(
-                SearchRequest.builder()
-                    .query(searchQuery)
-                    .topK(50)
-                    .similarityThreshold(0.3)
-                    .build()
-            );
-            documentChunks = relevantDocs.stream()
-                    .filter(doc -> documentIdStr.equals(doc.getMetadata().get("documentId")))
-                    .toList();
-        }
+        // Validate final counts
+        validateQuestionCounts(allQuestions, request);
         
-        String context = documentChunks.stream()
-                .map(Document::getText)
-                .collect(Collectors.joining("\n\n"));
-        
-        String prompt = buildPrompt(request, context);
-        
-        String aiResponse = chatClient.prompt()
-                .user(prompt)
-                .call()
-                .content();
-        
-        log.debug("AI Response content: {}", aiResponse);
-        
-        List<Question> questions = parseQuestions(aiResponse);
-        
-        long singleChoiceCount = questions.stream().filter(q -> "SINGLE_CHOICE".equals(q.getType())).count();
-        long multipleChoiceCount = questions.stream().filter(q -> "MULTIPLE_CHOICE".equals(q.getType())).count();
-        long trueFalseCount = questions.stream().filter(q -> "TRUE_FALSE".equals(q.getType())).count();
-        long essayCount = questions.stream().filter(q -> "ESSAY".equals(q.getType())).count();
-        
-        log.info("Initial generation - Expected: total={}, single={}, multiple={}, trueFalse={}, essay={}. " +
-                "Got: total={}, single={}, multiple={}, trueFalse={}, essay={}",
-                request.getTotalQuestions(), request.getSingleChoiceCount(), request.getMultipleChoiceCount(),
-                request.getTrueFalseCount(), request.getEssayCount(),
-                questions.size(), singleChoiceCount, multipleChoiceCount, trueFalseCount, essayCount);
-        
-        long finalSingleChoiceCount = questions.stream().filter(q -> "SINGLE_CHOICE".equals(q.getType())).count();
-        long finalMultipleChoiceCount = questions.stream().filter(q -> "MULTIPLE_CHOICE".equals(q.getType())).count();
-        long finalTrueFalseCount = questions.stream().filter(q -> "TRUE_FALSE".equals(q.getType())).count();
-        long finalEssayCount = questions.stream().filter(q -> "ESSAY".equals(q.getType())).count();
-        
-        if (questions.size() != request.getTotalQuestions() ||
-            finalSingleChoiceCount != request.getSingleChoiceCount() ||
-            finalMultipleChoiceCount != request.getMultipleChoiceCount() ||
-            finalTrueFalseCount != request.getTrueFalseCount() ||
-            finalEssayCount != request.getEssayCount()) {
-            log.warn("Final question counts still don't match. Expected: total={}, single={}, multiple={}, trueFalse={}, essay={}. " +
-                    "Got: total={}, single={}, multiple={}, trueFalse={}, essay={}",
-                    request.getTotalQuestions(), request.getSingleChoiceCount(), request.getMultipleChoiceCount(),
-                    request.getTrueFalseCount(), request.getEssayCount(),
-                    questions.size(), finalSingleChoiceCount, finalMultipleChoiceCount, finalTrueFalseCount, finalEssayCount);
-        }
-        
+        // Convert to JSON
         String finalExamContent;
         try {
-            finalExamContent = objectMapper.writeValueAsString(questions);
+            finalExamContent = objectMapper.writeValueAsString(allQuestions);
         } catch (JsonProcessingException e) {
             log.error("Failed to convert questions to JSON", e);
             throw new RuntimeException("Failed to serialize questions to JSON", e);
@@ -222,6 +179,320 @@ public class ExamService {
         return examRepository.save(exam);
     }
     
+    /**
+     * Hybrid approach: Generate questions by type separately
+     * This ensures exact counts and better control
+     */
+    private List<Question> generateExamByType(
+            ExamGenerationRequest request,
+            String context) {
+        
+        List<Question> allQuestions = new ArrayList<>();
+        List<Question> existingQuestions = new ArrayList<>();
+        
+        // Generate single choice questions
+        if (request.getSingleChoiceCount() > 0) {
+            log.info("Generating {} SINGLE_CHOICE questions", request.getSingleChoiceCount());
+            List<Question> singleQuestions = generateQuestionsOfType(
+                "SINGLE_CHOICE",
+                request.getSingleChoiceCount(),
+                request.getExamName(),
+                context,
+                existingQuestions
+            );
+            allQuestions.addAll(singleQuestions);
+            existingQuestions.addAll(singleQuestions);
+            log.info("Generated {} SINGLE_CHOICE questions", singleQuestions.size());
+        }
+        
+        // Generate multiple choice questions
+        if (request.getMultipleChoiceCount() > 0) {
+            log.info("Generating {} MULTIPLE_CHOICE questions", request.getMultipleChoiceCount());
+            List<Question> multipleQuestions = generateQuestionsOfType(
+                "MULTIPLE_CHOICE",
+                request.getMultipleChoiceCount(),
+                request.getExamName(),
+                context,
+                existingQuestions
+            );
+            allQuestions.addAll(multipleQuestions);
+            existingQuestions.addAll(multipleQuestions);
+            log.info("Generated {} MULTIPLE_CHOICE questions", multipleQuestions.size());
+        }
+        
+        // Generate true/false questions
+        if (request.getTrueFalseCount() > 0) {
+            log.info("Generating {} TRUE_FALSE questions", request.getTrueFalseCount());
+            List<Question> trueFalseQuestions = generateQuestionsOfType(
+                "TRUE_FALSE",
+                request.getTrueFalseCount(),
+                request.getExamName(),
+                context,
+                existingQuestions
+            );
+            allQuestions.addAll(trueFalseQuestions);
+            existingQuestions.addAll(trueFalseQuestions);
+            log.info("Generated {} TRUE_FALSE questions", trueFalseQuestions.size());
+        }
+        
+        // Generate essay questions
+        if (request.getEssayCount() > 0) {
+            log.info("Generating {} ESSAY questions", request.getEssayCount());
+            List<Question> essayQuestions = generateQuestionsOfType(
+                "ESSAY",
+                request.getEssayCount(),
+                request.getExamName(),
+                context,
+                existingQuestions
+            );
+            allQuestions.addAll(essayQuestions);
+            existingQuestions.addAll(essayQuestions);
+            log.info("Generated {} ESSAY questions", essayQuestions.size());
+        }
+        
+        return allQuestions;
+    }
+    
+    /**
+     * Generates questions of a specific type
+     */
+    private List<Question> generateQuestionsOfType(
+            String questionType,
+            int count,
+            String examName,
+            String context,
+            List<Question> existingQuestions) {
+        
+        int maxRetries = 3;
+        List<Question> questions = new ArrayList<>();
+        
+        for (int attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+                // Build type-specific prompt
+                String prompt = buildTypeSpecificPrompt(
+                    questionType,
+                    count,
+                    examName,
+                    context,
+                    existingQuestions
+                );
+                
+                // Call LLM
+                String aiResponse = chatClient.prompt()
+                    .user(prompt)
+                    .call()
+                    .content();
+                
+                log.debug("AI Response for {} (attempt {}): {}", questionType, attempt, aiResponse);
+                
+                // Parse questions
+                questions = parseQuestions(aiResponse);
+                
+                // Filter to only the requested type
+                questions = questions.stream()
+                    .filter(q -> questionType.equals(q.getType()))
+                    .collect(Collectors.toList());
+                
+                // Validate count
+                if (questions.size() == count) {
+                    log.info("Successfully generated {} {} questions on attempt {}", count, questionType, attempt);
+                    break;
+                } else if (questions.size() > count) {
+                    // Trim excess
+                    log.warn("Generated {} {} questions, expected {}. Trimming excess.", 
+                        questions.size(), questionType, count);
+                    questions = questions.subList(0, count);
+                    break;
+                } else {
+                    // Need more questions
+                    log.warn("Generated only {} {} questions, expected {}. Attempt {}/{}", 
+                        questions.size(), questionType, count, attempt, maxRetries);
+                    
+                    if (attempt < maxRetries) {
+                        // Retry with stricter prompt
+                        int stillNeeded = count - questions.size();
+                        List<Question> additionalQuestions = generateQuestionsOfTypeOneByOne(
+                            questionType,
+                            stillNeeded,
+                            examName,
+                            context,
+                            existingQuestions,
+                            questions
+                        );
+                        questions.addAll(additionalQuestions);
+                        
+                        if (questions.size() >= count) {
+                            questions = questions.subList(0, count);
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.error("Error generating {} questions (attempt {}): {}", questionType, attempt, e.getMessage(), e);
+                if (attempt == maxRetries) {
+                    throw new RuntimeException("Failed to generate " + count + " " + questionType + " questions after " + maxRetries + " attempts", e);
+                }
+            }
+        }
+        
+        // Final validation and adjustment
+        if (questions.size() < count) {
+            log.warn("Only generated {} {} questions, expected {}. Generating remaining one-by-one.", 
+                questions.size(), questionType, count);
+            
+            int stillNeeded = count - questions.size();
+            List<Question> additionalQuestions = generateQuestionsOfTypeOneByOne(
+                questionType,
+                stillNeeded,
+                examName,
+                context,
+                existingQuestions,
+                questions
+            );
+            questions.addAll(additionalQuestions);
+        }
+        
+        // Final trim if still too many
+        if (questions.size() > count) {
+            questions = questions.subList(0, count);
+        }
+        
+        return questions;
+    }
+    
+    /**
+     * Fallback: Generate questions one-by-one if batch generation fails
+     */
+    private List<Question> generateQuestionsOfTypeOneByOne(
+            String questionType,
+            int count,
+            String examName,
+            String context,
+            List<Question> existingQuestions,
+            List<Question> currentQuestions) {
+        
+        List<Question> additionalQuestions = new ArrayList<>();
+        
+        for (int i = 0; i < count; i++) {
+            try {
+                String prompt = buildTypeSpecificPrompt(
+                    questionType,
+                    1, // Generate one at a time
+                    examName,
+                    context,
+                    combineQuestions(existingQuestions, currentQuestions, additionalQuestions)
+                );
+                
+                String aiResponse = chatClient.prompt()
+                    .user(prompt)
+                    .call()
+                    .content();
+                
+                List<Question> parsed = parseQuestions(aiResponse);
+                Question newQuestion = parsed.stream()
+                    .filter(q -> questionType.equals(q.getType()))
+                    .findFirst()
+                    .orElse(null);
+                
+                if (newQuestion != null) {
+                    additionalQuestions.add(newQuestion);
+                    log.debug("Generated {} question {}/{}", questionType, i + 1, count);
+                } else {
+                    log.warn("Failed to generate {} question {}/{}", questionType, i + 1, count);
+                }
+            } catch (Exception e) {
+                log.error("Error generating {} question {}/{}: {}", questionType, i + 1, count, e.getMessage());
+            }
+        }
+        
+        return additionalQuestions;
+    }
+    
+    /**
+     * Combines multiple question lists
+     */
+    @SafeVarargs
+    private List<Question> combineQuestions(List<Question>... questionLists) {
+        List<Question> combined = new ArrayList<>();
+        for (List<Question> list : questionLists) {
+            if (list != null) {
+                combined.addAll(list);
+            }
+        }
+        return combined;
+    }
+    
+    /**
+     * Retrieves document context from vector store
+     */
+    private String retrieveDocumentContext(DocumentEntity document) {
+        String searchQuery = "Nội dung tài liệu";
+        List<Document> relevantDocs = vectorStore.similaritySearch(
+            SearchRequest.builder()
+                .query(searchQuery)
+                .topK(200)
+                .similarityThreshold(0.3)
+                .build()
+        );
+        
+        String documentIdStr = document.getId().toString();
+        List<Document> documentChunks = relevantDocs.stream()
+            .filter(doc -> documentIdStr.equals(doc.getMetadata().get("documentId")))
+            .limit(30)
+            .collect(Collectors.toList());
+        
+        if (documentChunks.isEmpty()) {
+            log.warn("No chunks found for document {} with threshold 0.3, trying lower threshold", documentIdStr);
+            relevantDocs = vectorStore.similaritySearch(
+                SearchRequest.builder()
+                    .query(searchQuery)
+                    .topK(500)
+                    .similarityThreshold(0.0)
+                    .build()
+            );
+            documentChunks = relevantDocs.stream()
+                .filter(doc -> documentIdStr.equals(doc.getMetadata().get("documentId")))
+                .limit(30)
+                .collect(Collectors.toList());
+            
+            if (documentChunks.isEmpty()) {
+                log.error("No chunks found for document {} even with threshold 0.0", documentIdStr);
+                throw new RuntimeException("No document chunks found in vector store for document: " + documentIdStr);
+            }
+        }
+        
+        return documentChunks.stream()
+            .map(Document::getText)
+            .collect(Collectors.joining("\n\n"));
+    }
+    
+    /**
+     * Validates question counts match the request
+     */
+    private void validateQuestionCounts(List<Question> questions, ExamGenerationRequest request) {
+        long singleChoiceCount = questions.stream().filter(q -> "SINGLE_CHOICE".equals(q.getType())).count();
+        long multipleChoiceCount = questions.stream().filter(q -> "MULTIPLE_CHOICE".equals(q.getType())).count();
+        long trueFalseCount = questions.stream().filter(q -> "TRUE_FALSE".equals(q.getType())).count();
+        long essayCount = questions.stream().filter(q -> "ESSAY".equals(q.getType())).count();
+        
+        boolean isValid = questions.size() == request.getTotalQuestions() &&
+            singleChoiceCount == request.getSingleChoiceCount() &&
+            multipleChoiceCount == request.getMultipleChoiceCount() &&
+            trueFalseCount == request.getTrueFalseCount() &&
+            essayCount == request.getEssayCount();
+        
+        if (isValid) {
+            log.info("✅ Question counts validated successfully: total={}, single={}, multiple={}, trueFalse={}, essay={}",
+                questions.size(), singleChoiceCount, multipleChoiceCount, trueFalseCount, essayCount);
+        } else {
+            log.warn("⚠️ Question counts mismatch - Expected: total={}, single={}, multiple={}, trueFalse={}, essay={}. " +
+                    "Got: total={}, single={}, multiple={}, trueFalse={}, essay={}",
+                request.getTotalQuestions(), request.getSingleChoiceCount(), request.getMultipleChoiceCount(),
+                request.getTrueFalseCount(), request.getEssayCount(),
+                questions.size(), singleChoiceCount, multipleChoiceCount, trueFalseCount, essayCount);
+        }
+    }
+    
     private String buildPrompt(ExamGenerationRequest request, String context) {
         PromptTemplate promptTemplate = new PromptTemplate(this.promptTemplate);
         return promptTemplate.render(
@@ -235,6 +506,165 @@ public class ExamService {
                 "context", context
             )
         );
+    }
+    
+    /**
+     * Builds a type-specific prompt for generating questions of a single type
+     */
+    private String buildTypeSpecificPrompt(
+            String questionType,
+            int count,
+            String examName,
+            String context,
+            List<Question> existingQuestions) {
+        
+        PromptTemplate template = new PromptTemplate(this.promptTemplateByType);
+        
+        // Format existing questions as JSON string
+        String existingQuestionsJson = "Không có câu hỏi nào đã tạo trước đó.";
+        if (!existingQuestions.isEmpty()) {
+            try {
+                existingQuestionsJson = objectMapper.writeValueAsString(existingQuestions);
+            } catch (JsonProcessingException e) {
+                log.warn("Failed to serialize existing questions to JSON", e);
+                existingQuestionsJson = existingQuestions.stream()
+                    .map(q -> q.getQuestion())
+                    .collect(Collectors.joining("\n"));
+            }
+        }
+        
+        // Get type-specific rules and JSON format
+        String typeSpecificRules = getTypeSpecificRules(questionType);
+        String jsonFormat = getJsonFormatForType(questionType);
+        
+        return template.render(
+            Map.of(
+                "questionType", questionType,
+                "count", count,
+                "examName", examName,
+                "context", context,
+                "existingQuestions", existingQuestionsJson,
+                "typeSpecificRules", typeSpecificRules,
+                "jsonFormat", jsonFormat
+            )
+        );
+    }
+    
+    /**
+     * Returns type-specific rules for the prompt
+     */
+    private String getTypeSpecificRules(String questionType) {
+        return switch (questionType) {
+            case "SINGLE_CHOICE" -> """
+                - Chỉ có MỘT đáp án đúng
+                - Phải có ít nhất 4 đáp án (A, B, C, D)
+                - correctAnswer là string (ví dụ: "A")
+                - Câu hỏi phải rõ ràng, có thể trả lời bằng một đáp án duy nhất
+                """;
+            case "MULTIPLE_CHOICE" -> """
+                - Có TỐI THIỂU 5 đáp án (A, B, C, D, E...)
+                - Có ÍT NHẤT 2 đáp án đúng
+                - correctAnswer là mảng string (ví dụ: ["A", "B"])
+                - Câu hỏi phải yêu cầu chọn nhiều đáp án đúng
+                """;
+            case "TRUE_FALSE" -> """
+                - Chỉ có 2 khả năng: TRUE hoặc FALSE
+                - correctAnswer là "TRUE" hoặc "FALSE" (chữ hoa)
+                - Câu hỏi phải là phát biểu có thể xác định đúng/sai
+                - KHÔNG có trường "options"
+                """;
+            case "ESSAY" -> """
+                - KHÔNG có trường "options"
+                - KHÔNG có trường "correctAnswer"
+                - Chỉ có "type" và "question"
+                - Câu hỏi yêu cầu giải thích, phân tích hoặc trình bày chi tiết
+                """;
+            default -> "";
+        };
+    }
+    
+    /**
+     * Returns JSON format example for the question type
+     */
+    private String getJsonFormatForType(String questionType) {
+        return switch (questionType) {
+            case "SINGLE_CHOICE" -> """
+                [
+                  {{
+                    "type": "SINGLE_CHOICE",
+                    "question": "Câu hỏi viết hoa chữ cái đầu?",
+                    "options": {{
+                      "A": "Đáp án a",
+                      "B": "Đáp án b",
+                      "C": "Đáp án c",
+                      "D": "Đáp án d"
+                    }},
+                    "correctAnswer": "A"
+                  }}
+                ]
+                """;
+            case "MULTIPLE_CHOICE" -> """
+                [
+                  {{
+                    "type": "MULTIPLE_CHOICE",
+                    "question": "Những phát biểu sau đây đúng?",
+                    "options": {{
+                      "A": "Đáp án a",
+                      "B": "Đáp án b",
+                      "C": "Đáp án c",
+                      "D": "Đáp án d",
+                      "E": "Đáp án e"
+                    }},
+                    "correctAnswer": ["A", "B"]
+                  }}
+                ]
+                """;
+            case "TRUE_FALSE" -> """
+                [
+                  {{
+                    "type": "TRUE_FALSE",
+                    "question": "Phát biểu này đúng hay sai?",
+                    "correctAnswer": "TRUE"
+                  }}
+                ]
+                """;
+            case "ESSAY" -> """
+                [
+                  {{
+                    "type": "ESSAY",
+                    "question": "Yêu cầu giải thích hoặc phân tích?"
+                  }}
+                ]
+                """;
+            default -> "[]";
+        };
+    }
+    
+    /**
+     * Default type-specific prompt template if file cannot be loaded
+     */
+    private String getDefaultPromptTemplateByType() {
+        return """
+            Bạn là giảng viên của học viện quân sự. Tạo {count} câu hỏi loại {questionType} dựa trên nội dung tài liệu.
+            
+            Tên đề thi: {examName}
+            Loại câu hỏi: {questionType}
+            Số lượng: {count} câu hỏi (PHẢI CHÍNH XÁC)
+            
+            NỘI DUNG TÀI LIỆU:
+            {context}
+            
+            CÁC CÂU HỎI ĐÃ TẠO TRƯỚC ĐÓ (TRÁNH TRÙNG LẶP):
+            {existingQuestions}
+            
+            QUY TẮC:
+            {typeSpecificRules}
+            
+            ĐỊNH DẠNG JSON:
+            {jsonFormat}
+            
+            Trả về CHÍNH XÁC {count} câu hỏi loại {questionType} trong mảng JSON.
+            """;
     }
     
     private List<Question> parseQuestions(String jsonResponse) {
