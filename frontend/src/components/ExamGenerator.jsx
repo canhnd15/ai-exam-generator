@@ -24,6 +24,7 @@ function ExamGenerator() {
     ESSAY: []
   })
   const [completedTypes, setCompletedTypes] = useState(new Set())
+  const [downloading, setDownloading] = useState(false)
   
   // Helper function to get numeric value (0 if empty)
   const getNumericValue = (value) => {
@@ -226,6 +227,40 @@ function ExamGenerator() {
       return `${mins} phút ${secs} giây`
     }
     return `${secs} giây`
+  }
+
+  const handleDownload = async () => {
+    if (!generatedExam || !generatedExam.id) {
+      setMessage({ type: 'error', text: 'Không có đề thi để tải xuống' })
+      return
+    }
+
+    setDownloading(true)
+    setMessage({ type: '', text: '' })
+
+    try {
+      const blob = await examService.downloadExamPdf(generatedExam.id)
+      
+      // Create download link
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${generatedExam.examName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(url)
+      
+      setMessage({ type: 'success', text: 'Tải xuống thành công!' })
+    } catch (error) {
+      console.error('Error downloading exam:', error)
+      setMessage({
+        type: 'error',
+        text: error.response?.data?.message || 'Lỗi khi tải xuống đề thi',
+      })
+    } finally {
+      setDownloading(false)
+    }
   }
 
   const renderQuestion = (q, index) => (
@@ -581,6 +616,27 @@ function ExamGenerator() {
             </div>
           )}
           {renderExamContent()}
+          {generatedExam && generatedExam.id && (
+            <div className="download-section">
+              <button
+                onClick={handleDownload}
+                disabled={downloading}
+                className="download-button"
+              >
+                {downloading ? (
+                  <>
+                    <span className="download-spinner"></span>
+                    <span>Đang tải xuống...</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="download-icon">📥</span>
+                    <span>Tải Xuống PDF</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

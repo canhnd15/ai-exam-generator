@@ -9,12 +9,16 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
+import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -40,9 +44,10 @@ public class PdfService {
         float fontSize = 12;
         float titleFontSize = 16;
         
-        PDType1Font titleFont = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
-        PDType1Font normalFont = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
-        PDType1Font boldFont = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+        // Load fonts with Vietnamese support
+        PDFont titleFont = loadVietnameseFont(document, true, titleFontSize);
+        PDFont normalFont = loadVietnameseFont(document, false, fontSize);
+        PDFont boldFont = loadVietnameseFont(document, true, fontSize);
         
         PDPageContentStream contentStream = new PDPageContentStream(document, page);
         
@@ -69,7 +74,7 @@ public class PdfService {
                 }
                 
                 // Question number and type
-                String questionHeader = String.format("Question %d (%s)", i + 1, q.getType());
+                String questionHeader = String.format("Câu %d (%s)", i + 1, getVietnameseTypeLabel(q.getType()));
                 contentStream.beginText();
                 contentStream.setFont(boldFont, fontSize);
                 contentStream.newLineAtOffset(margin, yPosition);
@@ -126,11 +131,11 @@ public class PdfService {
                     String answerText;
                     if (q.getCorrectAnswer() instanceof List) {
                         List<?> answerList = (List<?>) q.getCorrectAnswer();
-                        answerText = "Correct Answer: " + answerList.stream()
+                        answerText = "Đáp án đúng: " + answerList.stream()
                                 .map(Object::toString)
                                 .collect(Collectors.joining(", "));
                     } else {
-                        answerText = "Correct Answer: " + q.getCorrectAnswer().toString();
+                        answerText = "Đáp án đúng: " + q.getCorrectAnswer().toString();
                     }
                     contentStream.beginText();
                     contentStream.setFont(boldFont, fontSize - 1);
@@ -199,6 +204,74 @@ public class PdfService {
         }
         
         return lines;
+    }
+    
+    /**
+     * Get Vietnamese label for question type
+     */
+    private String getVietnameseTypeLabel(String type) {
+        if (type == null) return type;
+        switch (type.toUpperCase()) {
+            case "SINGLE_CHOICE":
+                return "Trắc nghiệm 1 đáp án";
+            case "MULTIPLE_CHOICE":
+                return "Trắc nghiệm nhiều đáp án";
+            case "TRUE_FALSE":
+                return "Đúng/Sai";
+            case "ESSAY":
+                return "Tự luận";
+            default:
+                return type;
+        }
+    }
+    
+    /**
+     * Load a font that supports Vietnamese characters
+     * Tries to use system fonts, falls back to Type1 fonts if not available
+     */
+    private PDFont loadVietnameseFont(PDDocument document, boolean bold, float fontSize) throws IOException {
+        // Try to load Vietnamese-capable fonts from system
+        String[] fontPaths = {
+            // Common system fonts that support Vietnamese
+            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",  // macOS
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans" + (bold ? "-Bold" : "") + ".ttf",  // Linux
+            "C:/Windows/Fonts/arial" + (bold ? "bd" : "") + ".ttf",  // Windows
+            "C:/Windows/Fonts/arialuni.ttf",  // Windows Arial Unicode
+        };
+        
+        // Try to load from system fonts
+        for (String fontPath : fontPaths) {
+            try {
+                java.io.File fontFile = new java.io.File(fontPath);
+                if (fontFile.exists()) {
+                    return PDType0Font.load(document, fontFile);
+                }
+            } catch (Exception e) {
+                // Continue to next font
+                log.debug("Could not load font from {}: {}", fontPath, e.getMessage());
+            }
+        }
+        
+        // Try to load from classpath resources
+        try {
+            String resourcePath = bold ? "/fonts/arial-bold.ttf" : "/fonts/arial.ttf";
+            ClassPathResource fontResource = new ClassPathResource(resourcePath);
+            if (fontResource.exists()) {
+                try (InputStream fontStream = fontResource.getInputStream()) {
+                    return PDType0Font.load(document, fontStream);
+                }
+            }
+        } catch (Exception e) {
+            log.debug("Could not load font from classpath: {}", e.getMessage());
+        }
+        
+        // Fallback to Type1 fonts (limited Vietnamese support, but better than nothing)
+        log.warn("Vietnamese font not found, using Type1 font (may not display all Vietnamese characters correctly)");
+        if (bold) {
+            return new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+        } else {
+            return new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        }
     }
 }
 

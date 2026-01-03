@@ -66,6 +66,13 @@ export const examService = {
     const response = await api.get(`/exams/${id}`)
     return response.data
   },
+
+  downloadExamPdf: async (id) => {
+    const response = await api.get(`/exams/${id}/download`, {
+      responseType: 'blob',
+    })
+    return response.data
+  },
 }
 
 export default api
