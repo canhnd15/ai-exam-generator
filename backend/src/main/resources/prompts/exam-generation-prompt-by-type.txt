@@ -27,5 +27,12 @@ QUY TẮC CHO LOẠI CÂU HỎI {questionType}:
 ĐỊNH DẠNG JSON PHẢI TRẢ VỀ:
 {jsonFormat}
 
-QUAN TRỌNG: Trả về CHÍNH XÁC {count} câu hỏi loại {questionType} trong mảng JSON. Không được thiếu hoặc thừa.
+QUAN TRỌNG VỀ ĐỊNH DẠNG JSON:
+- Trả về CHÍNH XÁC {count} câu hỏi loại {questionType} trong mảng JSON. Không được thiếu hoặc thừa.
+- TẤT CẢ các ký tự đặc biệt trong chuỗi JSON phải được escape đúng cách:
+  * Xuống dòng (newline) phải dùng \\n (không được dùng ký tự xuống dòng thực)
+  * Tab phải dùng \\t
+  * Dấu ngoặc kép trong chuỗi phải dùng \\"
+  * Dấu backslash phải dùng \\\\
+- Đặc biệt với câu hỏi ESSAY có nhiều dòng, PHẢI dùng \\n để xuống dòng, KHÔNG được dùng ký tự xuống dòng thực trong JSON.
 

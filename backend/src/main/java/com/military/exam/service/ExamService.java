@@ -640,6 +640,7 @@ public class ExamService {
                 - KHÔNG có trường "correctAnswer"
                 - Chỉ có "type" và "question"
                 - Câu hỏi yêu cầu giải thích, phân tích hoặc trình bày chi tiết
+                - QUAN TRỌNG: Nếu câu hỏi có nhiều dòng, phải sử dụng \\n để xuống dòng trong JSON (ví dụ: "Câu hỏi dòng 1\\nCâu hỏi dòng 2")
                 """;
             default -> "";
         };
@@ -694,7 +695,7 @@ public class ExamService {
                 [
                   {{
                     "type": "ESSAY",
-                    "question": "Yêu cầu giải thích hoặc phân tích?"
+                    "question": "Yêu cầu giải thích hoặc phân tích? Nếu có nhiều dòng, dùng \\n để xuống dòng."
                   }}
                 ]
                 """;
@@ -731,23 +732,101 @@ public class ExamService {
     
     private List<Question> parseQuestions(String jsonResponse) {
         try {
-            String cleanedJson = jsonResponse.trim();
-            if (cleanedJson.startsWith("```json")) {
-                cleanedJson = cleanedJson.substring(7);
-            }
-            if (cleanedJson.startsWith("```")) {
-                cleanedJson = cleanedJson.substring(3);
-            }
-            if (cleanedJson.endsWith("```")) {
-                cleanedJson = cleanedJson.substring(0, cleanedJson.length() - 3);
-            }
-            cleanedJson = cleanedJson.trim();
+            String cleanedJson = cleanJsonResponse(jsonResponse);
             
-            return objectMapper.readValue(cleanedJson, new TypeReference<List<Question>>() {});
+            // Try to parse with lenient settings first
+            try {
+                return objectMapper.readValue(cleanedJson, new TypeReference<List<Question>>() {});
+            } catch (Exception e) {
+                // If parsing fails, try to fix common JSON issues
+                log.warn("Initial JSON parse failed, attempting to fix JSON issues: {}", e.getMessage());
+                String fixedJson = fixJsonIssues(cleanedJson);
+                return objectMapper.readValue(fixedJson, new TypeReference<List<Question>>() {});
+            }
         } catch (Exception e) {
             log.error("Error parsing questions JSON: {}", jsonResponse, e);
             throw new RuntimeException("Failed to parse AI response as JSON", e);
         }
+    }
+    
+    /**
+     * Cleans the JSON response by removing markdown code blocks
+     */
+    private String cleanJsonResponse(String jsonResponse) {
+        String cleaned = jsonResponse.trim();
+        
+        // Remove markdown code blocks
+        if (cleaned.startsWith("```json")) {
+            cleaned = cleaned.substring(7);
+        } else if (cleaned.startsWith("```")) {
+            cleaned = cleaned.substring(3);
+        }
+        
+        if (cleaned.endsWith("```")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 3);
+        }
+        
+        cleaned = cleaned.trim();
+        
+        // Try to extract JSON array if wrapped in other text
+        int arrayStart = cleaned.indexOf('[');
+        int arrayEnd = cleaned.lastIndexOf(']');
+        if (arrayStart >= 0 && arrayEnd > arrayStart) {
+            cleaned = cleaned.substring(arrayStart, arrayEnd + 1);
+        }
+        
+        return cleaned;
+    }
+    
+    /**
+     * Fixes common JSON issues like unescaped newlines in strings
+     */
+    private String fixJsonIssues(String json) {
+        StringBuilder fixed = new StringBuilder();
+        boolean inString = false;
+        boolean escaped = false;
+        
+        for (int i = 0; i < json.length(); i++) {
+            char c = json.charAt(i);
+            
+            if (escaped) {
+                fixed.append(c);
+                escaped = false;
+                continue;
+            }
+            
+            if (c == '\\') {
+                fixed.append(c);
+                escaped = true;
+                continue;
+            }
+            
+            if (c == '"' && (i == 0 || json.charAt(i - 1) != '\\')) {
+                inString = !inString;
+                fixed.append(c);
+                continue;
+            }
+            
+            if (inString) {
+                // Inside a string, escape newlines and other control characters
+                if (c == '\n') {
+                    fixed.append("\\n");
+                } else if (c == '\r') {
+                    fixed.append("\\r");
+                } else if (c == '\t') {
+                    fixed.append("\\t");
+                } else if (c < 32 && c != ' ') {
+                    // Escape other control characters
+                    fixed.append(String.format("\\u%04x", (int) c));
+                } else {
+                    fixed.append(c);
+                }
+            } else {
+                fixed.append(c);
+            }
+        }
+        
+        return fixed.toString();
     }
     
     public List<Exam> getAllExams() {
