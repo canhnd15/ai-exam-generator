@@ -96,10 +96,24 @@
             <version>5.2.5</version>
         </dependency>
         
+        <!-- POI OOXML for .docx files -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.2.5</version>
+        </dependency>
+        
         <!-- Apache Tika for document detection -->
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
+            <version>2.9.1</version>
+        </dependency>
+        
+        <!-- Apache Tika parsers for .docx and other Office formats -->
+        <dependency>
+            <groupId>org.apache.tika</groupId>
+            <artifactId>tika-parsers-standard-package</artifactId>
             <version>2.9.1</version>
         </dependency>
         

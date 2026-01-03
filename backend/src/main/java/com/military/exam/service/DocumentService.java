@@ -93,14 +93,21 @@ public class DocumentService {
         FileSystemResource resource = new FileSystemResource(file);
         List<Document> documents;
         
-        if (fileExtension.equalsIgnoreCase(".pdf")) {
-            PagePdfDocumentReader pdfReader = new PagePdfDocumentReader(resource);
-            documents = pdfReader.get();
-        } else if (fileExtension.equalsIgnoreCase(".doc") || fileExtension.equalsIgnoreCase(".docx")) {
-            TikaDocumentReader tikaReader = new TikaDocumentReader(resource);
-            documents = tikaReader.get();
-        } else {
-            throw new IllegalArgumentException("Unsupported file type: " + fileExtension);
+        try {
+            if (fileExtension.equalsIgnoreCase(".pdf")) {
+                PagePdfDocumentReader pdfReader = new PagePdfDocumentReader(resource);
+                documents = pdfReader.get();
+            } else if (fileExtension.equalsIgnoreCase(".doc") || fileExtension.equalsIgnoreCase(".docx")) {
+                log.info("Reading {} file using TikaDocumentReader", fileExtension);
+                TikaDocumentReader tikaReader = new TikaDocumentReader(resource);
+                documents = tikaReader.get();
+                log.info("Successfully read {} document, extracted {} pages", fileExtension, documents.size());
+            } else {
+                throw new IllegalArgumentException("Unsupported file type: " + fileExtension);
+            }
+        } catch (Exception e) {
+            log.error("Error reading document with extension {}: {}", fileExtension, e.getMessage(), e);
+            throw new RuntimeException("Failed to read document: " + e.getMessage(), e);
         }
         
         return documents;

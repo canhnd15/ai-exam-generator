@@ -107,7 +107,7 @@ function DocumentUpload() {
       <div className="documents-section">
         <h2>Danh Sách Tài Liệu</h2>
         <button onClick={loadDocuments} className="refresh-button">
-          Làm Mới
+          Tải lại
         </button>
         {documents.length === 0 ? (
           <p className="no-documents">Chưa có tài liệu nào được tải lên</p>
@@ -122,9 +122,6 @@ function DocumentUpload() {
                   </p>
                   <p>
                     <strong>Kích thước:</strong> {formatFileSize(doc.fileSize)}
-                  </p>
-                  <p>
-                    <strong>Số chunk:</strong> {doc.chunkCount}
                   </p>
                   <p>
                     <strong>Ngày tải:</strong> {formatDate(doc.uploadedAt)}
