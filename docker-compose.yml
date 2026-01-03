@@ -4,6 +4,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     container_name: military-exam-postgres
+    restart: always
     environment:
       POSTGRES_USER: military_user
       POSTGRES_PASSWORD: military_pass
@@ -25,6 +26,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: military-exam-backend
+    restart: always
     ports:
       - "8080:8080"
     environment:
@@ -47,6 +49,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: military-exam-frontend
+    restart: always
     ports:
       - "3000:3000"
     depends_on:
