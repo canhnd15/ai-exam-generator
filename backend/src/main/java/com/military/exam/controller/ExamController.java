@@ -5,6 +5,7 @@ import com.military.exam.dto.Question;
 import com.military.exam.dto.QuestionTypeGenerationRequest;
 import com.military.exam.dto.SaveExamRequest;
 import com.military.exam.entity.Exam;
+import com.military.exam.service.DocxService;
 import com.military.exam.service.ExamService;
 import com.military.exam.service.PdfService;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ public class ExamController {
     
     private final ExamService examService;
     private final PdfService pdfService;
+    private final DocxService docxService;
     
     @PostMapping("/generate")
     public ResponseEntity<?> generateExam(@Valid @RequestBody ExamGenerationRequest request) {
@@ -87,7 +89,7 @@ public class ExamController {
         }
     }
     
-    @GetMapping("/{id}/download")
+    @GetMapping("/{id}/download/pdf")
     public ResponseEntity<byte[]> downloadExamPdf(@PathVariable Long id) {
         try {
             Exam exam = examService.getExamById(id);
@@ -114,6 +116,37 @@ public class ExamController {
             return ResponseEntity.notFound().build();
         } catch (Exception e) {
             log.error("Error generating PDF for exam ID {}: {}", id, e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+    
+    @GetMapping("/{id}/download/docx")
+    public ResponseEntity<byte[]> downloadExamDocx(@PathVariable Long id) {
+        try {
+            Exam exam = examService.getExamById(id);
+            
+            if (exam.getExamContent() == null || exam.getExamContent().isEmpty()) {
+                log.error("Exam content is empty for exam ID: {}", id);
+                return ResponseEntity.badRequest().build();
+            }
+            
+            byte[] docxBytes = docxService.generateExamDocx(
+                exam.getExamName(), 
+                exam.getExamContent()
+            );
+            
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+            headers.setContentDispositionFormData("attachment", 
+                exam.getExamName().replaceAll("[^a-zA-Z0-9]", "_") + ".docx");
+            headers.setContentLength(docxBytes.length);
+            
+            return new ResponseEntity<>(docxBytes, headers, HttpStatus.OK);
+        } catch (RuntimeException e) {
+            log.error("Error downloading DOCX for exam ID {}: {}", id, e.getMessage(), e);
+            return ResponseEntity.notFound().build();
+        } catch (Exception e) {
+            log.error("Error generating DOCX for exam ID {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }

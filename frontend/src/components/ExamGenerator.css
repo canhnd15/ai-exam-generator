@@ -351,3 +351,14 @@
   animation: spin 1s linear infinite;
 }
 
+.download-buttons {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.download-button {
+  min-width: 180px;
+}
+

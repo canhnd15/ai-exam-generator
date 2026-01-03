@@ -24,7 +24,7 @@ function ExamGenerator() {
     ESSAY: []
   })
   const [completedTypes, setCompletedTypes] = useState(new Set())
-  const [downloading, setDownloading] = useState(false)
+  const [downloading, setDownloading] = useState(null) // null, 'pdf', or 'docx'
   
   // Helper function to get numeric value (0 if empty)
   const getNumericValue = (value) => {
@@ -229,13 +229,13 @@ function ExamGenerator() {
     return `${secs} giây`
   }
 
-  const handleDownload = async () => {
+  const handleDownloadPdf = async () => {
     if (!generatedExam || !generatedExam.id) {
       setMessage({ type: 'error', text: 'Không có đề thi để tải xuống' })
       return
     }
 
-    setDownloading(true)
+    setDownloading('pdf')
     setMessage({ type: '', text: '' })
 
     try {
@@ -251,15 +251,49 @@ function ExamGenerator() {
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
       
-      setMessage({ type: 'success', text: 'Tải xuống thành công!' })
+      setMessage({ type: 'success', text: 'Tải xuống PDF thành công!' })
     } catch (error) {
-      console.error('Error downloading exam:', error)
+      console.error('Error downloading exam PDF:', error)
       setMessage({
         type: 'error',
-        text: error.response?.data?.message || 'Lỗi khi tải xuống đề thi',
+        text: error.response?.data?.message || 'Lỗi khi tải xuống đề thi PDF',
       })
     } finally {
-      setDownloading(false)
+      setDownloading(null)
+    }
+  }
+
+  const handleDownloadDocx = async () => {
+    if (!generatedExam || !generatedExam.id) {
+      setMessage({ type: 'error', text: 'Không có đề thi để tải xuống' })
+      return
+    }
+
+    setDownloading('docx')
+    setMessage({ type: '', text: '' })
+
+    try {
+      const blob = await examService.downloadExamDocx(generatedExam.id)
+      
+      // Create download link
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${generatedExam.examName.replace(/[^a-zA-Z0-9]/g, '_')}.docx`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(url)
+      
+      setMessage({ type: 'success', text: 'Tải xuống DOCX thành công!' })
+    } catch (error) {
+      console.error('Error downloading exam DOCX:', error)
+      setMessage({
+        type: 'error',
+        text: error.response?.data?.message || 'Lỗi khi tải xuống đề thi DOCX',
+      })
+    } finally {
+      setDownloading(null)
     }
   }
 
@@ -616,25 +650,54 @@ function ExamGenerator() {
             </div>
           )}
           {renderExamContent()}
-          {generatedExam && generatedExam.id && (
+          {(generatedExam?.id || Object.values(questionsByType).some(q => q.length > 0)) && (
             <div className="download-section">
-              <button
-                onClick={handleDownload}
-                disabled={downloading}
-                className="download-button"
-              >
-                {downloading ? (
-                  <>
-                    <span className="download-spinner"></span>
-                    <span>Đang tải xuống...</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="download-icon">📥</span>
-                    <span>Tải Xuống PDF</span>
-                  </>
-                )}
-              </button>
+              <div className="download-buttons">
+                <button
+                  onClick={handleDownloadPdf}
+                  disabled={downloading !== null || !generatedExam?.id}
+                  className="download-button"
+                >
+                  {downloading === 'pdf' ? (
+                    <>
+                      <span className="download-spinner"></span>
+                      <span>Đang tải xuống PDF...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="download-icon">📄</span>
+                      <span>Tải Xuống PDF</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={handleDownloadDocx}
+                  disabled={downloading !== null || !generatedExam?.id}
+                  className="download-button"
+                >
+                  {downloading === 'docx' ? (
+                    <>
+                      <span className="download-spinner"></span>
+                      <span>Đang tải xuống DOCX...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="download-icon">📝</span>
+                      <span>Tải Xuống DOCX</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              {!generatedExam?.id && Object.values(questionsByType).some(q => q.length > 0) && (
+                <p style={{ 
+                  textAlign: 'center', 
+                  color: '#c45a5a', 
+                  marginTop: '0.5rem',
+                  fontSize: '0.9rem'
+                }}>
+                  Vui lòng đợi đề thi được lưu để tải xuống
+                </p>
+              )}
             </div>
           )}
         </div>

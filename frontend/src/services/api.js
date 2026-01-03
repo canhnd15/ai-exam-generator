@@ -68,7 +68,14 @@ export const examService = {
   },
 
   downloadExamPdf: async (id) => {
-    const response = await api.get(`/exams/${id}/download`, {
+    const response = await api.get(`/exams/${id}/download/pdf`, {
+      responseType: 'blob',
+    })
+    return response.data
+  },
+
+  downloadExamDocx: async (id) => {
+    const response = await api.get(`/exams/${id}/download/docx`, {
       responseType: 'blob',
     })
     return response.data
