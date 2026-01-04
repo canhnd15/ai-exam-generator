@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 public class QuestionTypeGenerationRequest {
     
@@ -21,7 +23,6 @@ public class QuestionTypeGenerationRequest {
     @Min(value = 1, message = "Count must be at least 1")
     private Integer count;
     
-    // Existing questions to avoid duplicates
-    private java.util.List<Question> existingQuestions;
+    private List<Question> existingQuestions;
 }
 

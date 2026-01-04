@@ -10,6 +10,8 @@ backend/uploads/
 
 # Uploads (root level)
 uploads/
+generated-exam/
+documents/
 
 # Frontend
 frontend/node_modules/
