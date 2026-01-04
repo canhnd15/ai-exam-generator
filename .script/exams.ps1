@@ -373,7 +373,9 @@ function Generate-Exam {
         
         # Sanitize exam name for filename
         $safeName = $examName -replace '[^a-zA-Z0-9]', '_'
-        $outputFile = Join-Path $GENERATED_EXAM_DIR "${safeName}_$($response.id).docx"
+        # Generate timestamp in format: yyyyMMdd_HHmmss
+        $currentTime = Get-Date -Format "yyyyMMdd_HHmmss"
+        $outputFile = Join-Path $GENERATED_EXAM_DIR "${safeName}_${currentTime}.docx"
         
         Invoke-WebRequest -Uri "$API_BASE_URL/exams/$($response.id)/download/docx" -OutFile $outputFile
         

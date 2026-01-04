@@ -581,15 +581,44 @@ generate_exam() {
             
             # Sanitize exam name for filename
             safe_name=$(echo "$exam_name" | sed 's/[^a-zA-Z0-9]/_/g')
-            output_file="$GENERATED_EXAM_DIR/${safe_name}_${exam_id}.docx"
+            # Generate timestamp in format: YYYYMMDD_HHMMSS
+            current_time=$(date +"%Y%m%d_%H%M%S")
+            output_file="$GENERATED_EXAM_DIR/${safe_name}_${current_time}.docx"
             
-            curl -s -o "$output_file" \
-                "${API_BASE_URL}/exams/${exam_id}/download/docx"
+            # Download DOCX file with proper binary handling
+            # Download to temp file first, then move if successful
+            temp_file="${output_file}.tmp"
             
-            if [ -f "$output_file" ] && [ -s "$output_file" ]; then
-                echo -e "${GREEN}✓ DOCX file saved to: $output_file${NC}"
+            # Download with proper binary mode and check HTTP status
+            http_code=$(curl -s -w "\n%{http_code}" -o "$temp_file" \
+                "${API_BASE_URL}/exams/${exam_id}/download/docx")
+            
+            # Extract HTTP code (last line) and body (everything else)
+            actual_http_code=$(echo "$http_code" | tail -n1)
+            
+            if [ "$actual_http_code" = "200" ] && [ -f "$temp_file" ] && [ -s "$temp_file" ]; then
+                # Verify it's a valid DOCX file (DOCX files are ZIP archives, start with "PK")
+                if head -c 2 "$temp_file" | grep -q "PK"; then
+                    mv "$temp_file" "$output_file"
+                    echo -e "${GREEN}✓ DOCX file saved to: $output_file${NC}"
+                else
+                    # Not a valid DOCX, might be an error message
+                    echo -e "${RED}✗ Downloaded file is not a valid DOCX${NC}"
+                    if [ -f "$temp_file" ]; then
+                        echo -e "${YELLOW}Response content (first 500 chars):${NC}"
+                        head -c 500 "$temp_file" | cat
+                        echo ""
+                        rm -f "$temp_file"
+                    fi
+                fi
             else
-                echo -e "${RED}✗ Failed to download DOCX file${NC}"
+                echo -e "${RED}✗ Failed to download DOCX file (HTTP $actual_http_code)${NC}"
+                if [ -f "$temp_file" ]; then
+                    echo -e "${YELLOW}Response content:${NC}"
+                    head -c 500 "$temp_file" | cat
+                    echo ""
+                    rm -f "$temp_file"
+                fi
             fi
         else
             echo -e "${YELLOW}Please note the exam ID from above and download manually using:${NC}"

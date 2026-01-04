@@ -105,8 +105,12 @@ public class DocxService {
         
         // Save to byte array
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        document.write(baos);
-        document.close();
+        try {
+            document.write(baos);
+            baos.flush();
+        } finally {
+            document.close();
+        }
         
         return baos.toByteArray();
     }
