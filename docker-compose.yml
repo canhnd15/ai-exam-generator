@@ -1,20 +1,20 @@
-version: '3.8'
-
 services:
   postgres:
     image: pgvector/pgvector:pg16
     container_name: military-exam-postgres
     restart: always
-    environment:
-      POSTGRES_USER: military_user
-      POSTGRES_PASSWORD: military_pass
-      POSTGRES_DB: military_exam_db
     ports:
       - "5432:5432"
+    env_file:
+      - ./backend/.env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U military_user"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -29,10 +29,12 @@ services:
     restart: always
     ports:
       - "8080:8080"
+    env_file:
+      - ./backend/.env
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/military_exam_db
-      SPRING_DATASOURCE_USERNAME: military_user
-      SPRING_DATASOURCE_PASSWORD: military_pass
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
       OLLAMA_BASE_URL: http://host.docker.internal:11434
     extra_hosts:
       - "host.docker.internal:host-gateway"

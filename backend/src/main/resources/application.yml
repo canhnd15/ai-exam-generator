@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${BACKEND_PORT}
 
 spring:
   jackson:
@@ -8,9 +8,9 @@ spring:
     default-property-inclusion: non_null
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/military_exam_db}
-    username: ${SPRING_DATASOURCE_USERNAME:military_user}
-    password: ${SPRING_DATASOURCE_PASSWORD:military_pass}
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       connection-timeout: 30000
@@ -33,16 +33,16 @@ spring:
 
   ai:
     ollama:
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      base-url: ${OLLAMA_BASE_URL}
       chat:
         options:
-          model: ministral-3:8b
-          temperature: 0.15
-          top-p: 0.9
-          num-ctx: 8192
+          model: ${OLLAMA_MODEL_GEN}
+          temperature: ${OLLAMA_TEMPERATURE}
+          top-p: ${OLLAMA_TOP_P}
+          num-ctx: ${OLLAMA_NUM_CTX}
       embedding:
         options:
-          model: nomic-embed-text:latest
+          model: ${OLLAMA_MODEL_EMBED}
 
     vectorstore:
       pgvector:
@@ -55,8 +55,8 @@ app:
   upload:
     dir: uploads
   chunk:
-    size: 512
-    overlap: 200
+    size: ${APP_CHUNK_SIZE}
+    overlap: ${APP_CHUNK_OVERLAP}
   prompt:
     template-path: prompts/exam-generation-prompt.txt
     template-by-type-path: prompts/exam-generation-prompt-by-type.txt
