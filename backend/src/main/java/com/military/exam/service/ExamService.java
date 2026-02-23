@@ -130,19 +130,8 @@ public class ExamService {
     
     @Transactional
     public Exam generateExam(ExamGenerationRequest request) {
-        // Validate question counts
-        int total = request.getSingleChoiceCount() + 
-                   request.getMultipleChoiceCount() + 
-                   request.getTrueFalseCount() + 
-                   request.getEssayCount();
-        
-        if (total != request.getTotalQuestions()) {
-            throw new IllegalArgumentException(
-                "Tổng số câu hỏi từng loại (" + total + ") không khớp với tổng số câu hỏi (" + 
-                request.getTotalQuestions() + ")"
-            );
-        }
-        
+        validateExamRequestCounts(request);
+
         // Get document
         DocumentEntity document = documentRepository.findById(request.getDocumentId())
                 .orElseThrow(() -> new RuntimeException("Document not found with id: " + request.getDocumentId()));
@@ -184,6 +173,8 @@ public class ExamService {
      */
     @Transactional
     public Exam saveExamWithQuestions(ExamGenerationRequest request, List<Question> questions) {
+        validateExamRequestCounts(request);
+
         // Convert to JSON
         String finalExamContent;
         try {
@@ -528,6 +519,24 @@ public class ExamService {
             .collect(Collectors.joining("\n\n"));
     }
     
+    private void validateExamRequestCounts(ExamGenerationRequest request) {
+        int total = request.getSingleChoiceCount()
+                + request.getMultipleChoiceCount()
+                + request.getTrueFalseCount()
+                + request.getEssayCount();
+
+        if (total != request.getTotalQuestions()) {
+            throw new IllegalArgumentException(
+                    "Tổng số câu hỏi từng loại (" + total + ") không khớp với tổng số câu hỏi ("
+                            + request.getTotalQuestions() + ")"
+            );
+        }
+
+        if (total <= 0) {
+            throw new IllegalArgumentException("Phải yêu cầu ít nhất 1 câu hỏi");
+        }
+    }
+
     /**
      * Validates question counts match the request
      */

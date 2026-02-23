@@ -1,6 +1,7 @@
 package com.military.exam.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 import java.util.Map;
@@ -9,9 +10,11 @@ import java.util.Map;
 public class Question {
     
     @JsonProperty("type")
+    @NotBlank(message = "Question type is required")
     private String type; // SINGLE_CHOICE, MULTIPLE_CHOICE, TRUE_FALSE, ESSAY
     
     @JsonProperty("question")
+    @NotBlank(message = "Question content is required")
     private String question;
     
     @JsonProperty("options")
