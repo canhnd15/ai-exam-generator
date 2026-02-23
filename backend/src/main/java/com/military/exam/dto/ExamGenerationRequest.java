@@ -1,5 +1,6 @@
 package com.military.exam.dto;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -33,5 +34,23 @@ public class ExamGenerationRequest {
     @NotNull(message = "Essay count is required")
     @Min(value = 0, message = "Essay count cannot be negative")
     private Integer essayCount;
-}
 
+    @AssertTrue(message = "At least one question must be requested")
+    public boolean isAtLeastOneQuestionRequested() {
+        if (singleChoiceCount == null || multipleChoiceCount == null || trueFalseCount == null || essayCount == null) {
+            return true;
+        }
+
+        return singleChoiceCount + multipleChoiceCount + trueFalseCount + essayCount > 0;
+    }
+
+    @AssertTrue(message = "Total questions must equal the sum of all question type counts")
+    public boolean isQuestionCountDistributionValid() {
+        if (totalQuestions == null || singleChoiceCount == null || multipleChoiceCount == null || trueFalseCount == null || essayCount == null) {
+            return true;
+        }
+
+        int totalByType = singleChoiceCount + multipleChoiceCount + trueFalseCount + essayCount;
+        return totalQuestions.equals(totalByType);
+    }
+}
